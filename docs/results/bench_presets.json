@@ -1,0 +1,72 @@
+[
+ {
+  "name": "nepmatte_s0",
+  "encoder": "mobilenetv3_small_100.lamb_in1k",
+  "hw": [
+   416,
+   320
+  ],
+  "params_m": 0.993,
+  "gmacs": 0.261,
+  "onnx_mb": 3.78,
+  "ms_t1": 14.6,
+  "ms_t2": 13.5,
+  "ms_t4": 10.4
+ },
+ {
+  "name": "nepmatte_s1",
+  "encoder": "mobilenetv4_conv_small.e2400_r224_in1k",
+  "hw": [
+   512,
+   384
+  ],
+  "params_m": 1.415,
+  "gmacs": 1.006,
+  "onnx_mb": 5.35,
+  "ms_t1": 23.8,
+  "ms_t2": 14.2,
+  "ms_t4": 14.0
+ },
+ {
+  "name": "nepmatte_s2",
+  "encoder": "mobilenetv4_conv_medium.e500_r256_in1k",
+  "hw": [
+   512,
+   384
+  ],
+  "params_m": 7.426,
+  "gmacs": 3.609,
+  "onnx_mb": 28.14,
+  "ms_t1": 55.7,
+  "ms_t2": 40.2,
+  "ms_t4": 25.3
+ },
+ {
+  "name": "nepmatte_l0",
+  "encoder": "mobilenetv4_conv_medium.e500_r256_in1k",
+  "hw": [
+   640,
+   480
+  ],
+  "params_m": 7.544,
+  "gmacs": 8.663,
+  "onnx_mb": 28.58,
+  "ms_t1": 178.1,
+  "ms_t2": 99.7,
+  "ms_t4": 57.8
+ },
+ {
+  "name": "nepmatte_l1",
+  "encoder": "mobilenetv4_conv_large.e600_r384_in1k",
+  "hw": [
+   768,
+   576
+  ],
+  "params_m": 30.512,
+  "gmacs": 24.618,
+  "onnx_mb": 115.9,
+  "ms_t1": 387.9,
+  "ms_t2": 213.5,
+  "ms_t4": 119.9
+ }
+]
