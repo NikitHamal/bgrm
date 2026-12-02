@@ -81,13 +81,18 @@ def read_pair(args):
 
 
 def collect_aisegment(root):
-    imgs = sorted(glob.glob(os.path.join(root, "**", "clip_img", "**", "*.jpg"), recursive=True))
-    pairs = []
+    """Kaggle ships two identical trees (top-level and matting_human_half/); dedupe by group/clip/name key."""
+    imgs = sorted(glob.glob(os.path.join(root, "**", "clip_img", "**", "*.jpg"), recursive=True), key=lambda p: (len(p), p))
+    seen, pairs = set(), []
     for p in imgs:
+        key = p.split("clip_img/")[1]
+        if key in seen:
+            continue
         a = p.replace("clip_img", "matting").replace("/clip_", "/matting_").rsplit(".", 1)[0] + ".png"
         if os.path.exists(a):
-            pairs.append((p, a, "aisegment:" + p.split("clip_img/")[1].split("/")[0]))
-    return pairs
+            seen.add(key)
+            pairs.append((p, a, "aisegment:" + key.split("/")[0]))
+    return sorted(pairs)
 
 
 def collect_hairfaces(root):

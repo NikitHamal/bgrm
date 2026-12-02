@@ -2,7 +2,7 @@
 """Pack the raw training pairs compactly (JPEG photo as-is + single-channel alpha PNG; ~4 GB instead of 31 GB) into
 <=1.9 GB parts for a private GitHub release (assets must be <2 GiB). Layout is preserved so prepare_data.py reads it unchanged.
    python scripts/make_compact_archive.py --raw /tmp/data/raw --out /tmp/data/compact"""
-import argparse, glob, os, shutil, subprocess
+import argparse, glob, os, shutil, subprocess, sys
 from multiprocessing import Pool
 
 import cv2
@@ -29,13 +29,14 @@ def main():
     a = ap.parse_args()
     root = os.path.join(a.raw, "aisegmentcom-matting-human-datasets")
     dst_root = os.path.join(a.out, "raw", "aisegmentcom-matting-human-datasets")
+    sys.path.insert(0, os.path.dirname(__file__))
+    from prepare_data import collect_aisegment
+
     jobs, copies = [], []
-    for p in glob.glob(os.path.join(root, "**", "matting", "**", "*.png"), recursive=True):
-        rel = os.path.relpath(p, root)
-        jobs.append((p, os.path.join(dst_root, rel)))
-        j = p.replace("/matting/", "/clip_img/").replace("/matting_", "/clip_").rsplit(".", 1)[0] + ".jpg"
-        if os.path.exists(j):
-            copies.append((j, os.path.join(dst_root, os.path.relpath(j, root))))
+    for img, alpha, _ in collect_aisegment(root):
+        rel_i = os.path.relpath(img, root).split("clip_img/", 1)[1]
+        copies.append((img, os.path.join(dst_root, "clip_img", rel_i)))
+        jobs.append((alpha, os.path.join(dst_root, "matting", os.path.relpath(alpha, root).split("matting/", 1)[1])))
     print("alpha pngs:", len(jobs), "jpgs:", len(copies), flush=True)
     for s, d in copies:
         os.makedirs(os.path.dirname(d), exist_ok=True)
