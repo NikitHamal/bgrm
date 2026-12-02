@@ -19,6 +19,8 @@ Measured so far (random weights, ONNX Runtime CPU, server-class x86 core - speed
 | l0 | 178 | 58 | 28.6 |
 | l1 | 388 | 120 | 115.9 |
 
+**Live demo (in-browser, M3 design, Poppins):** https://nikithamal.github.io/bgrm/ · **Live training dashboard:** https://nikithamal.github.io/bgrm/live.html
+
 ## Honest status
 
 * Architecture, data pipeline, losses, trainer, export (fp32/fp16/int8), inference library, CLI, web demo, Android reference app,

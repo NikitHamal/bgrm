@@ -3,7 +3,7 @@
 Goal: from "instance up" to "training at full utilisation" in <= ~15 minutes, then zero human decisions until the end.
 
 ## T-0: before the clock starts (already done by prep)
-* Code: `github.com/NikitHamal/bgrm` (private). Data: compact raw pairs (~4 GB: JPEG + 8-bit alpha PNG) as assets of the private release
+* Code: `github.com/NikitHamal/bgrm` (public; live demo + training dashboard at https://nikithamal.github.io/bgrm/). Data: compact raw pairs (~4 GB: JPEG + 8-bit alpha PNG) as assets of the private release
   `data-v1` (HF private storage was full, so HF is not used for data). `stage_gpu_box.sh` downloads them in parallel, fetches COCO-val + DTD
   for backgrounds, and builds the memmap stores with all CPU cores (a few minutes).
 * Tokens live only in `/tmp/gitenv.sh` (GitHub PAT helper) and `/tmp/hf_token` (optional checkpoint upload); never in the repo.
