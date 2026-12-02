@@ -1,0 +1,11 @@
+torch>=2.4
+torchvision
+timm>=1.0.9
+numpy
+opencv-python-headless
+onnx
+onnxruntime
+onnxconverter-common
+huggingface_hub
+kaggle
+pytest

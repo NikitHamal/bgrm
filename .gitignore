@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+runs/
+export/
+*.u8
+*.pt
+*.pth
+*.npy
+.env
+*token*
+node_modules/
+.venv/
+build/
+.gradle/
+local.properties

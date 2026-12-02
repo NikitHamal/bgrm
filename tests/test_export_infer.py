@@ -1,0 +1,43 @@
+import numpy as np, torch
+from nepmatte.export import export_onnx, parity, quantize_int8
+from nepmatte.infer import Matter, guided_filter, id_crop, estimate_foreground
+from nepmatte.models.nepmatte import PRESETS, NepMatte, NepMatteConfig
+
+
+def _tiny():
+    return NepMatte(NepMatteConfig.from_dict({**PRESETS["nepmatte_s0"].to_dict(), "pretrained": False})).eval()
+
+
+def test_onnx_parity_and_matter(tmp_path):
+    m = _tiny()
+    p = str(tmp_path / "m.onnx")
+    export_onnx(m, p, (128, 96))
+    d = parity(m, p, (128, 96))
+    assert d["max_abs"] < 1e-3, d
+    mt = Matter(p, threads=1)
+    rgb = (np.random.rand(200, 150, 3) * 255).astype(np.uint8)
+    a = mt.alpha(rgb)
+    assert a.shape == (200, 150) and a.min() >= 0 and a.max() <= 1
+    out = mt.composite(rgb, a, "blue")
+    assert out.shape == (200, 150, 3) and out.dtype == np.uint8
+    assert mt.composite(rgb, a, None).shape == (200, 150, 4)
+
+
+def test_int8_quantization_runs(tmp_path):
+    m = _tiny()
+    p = str(tmp_path / "m.onnx")
+    export_onnx(m, p, (128, 96))
+    arr = [(np.random.rand(1, 3, 128, 96) * 255).astype(np.float32) for _ in range(4)]
+    q = quantize_int8(p, str(tmp_path / "q.onnx"), arr)
+    import onnxruntime as ort
+    out = ort.InferenceSession(q, providers=["CPUExecutionProvider"]).run(None, {"image": arr[0]})[0]
+    assert out.shape == (1, 1, 128, 96) and np.isfinite(out).all()
+
+
+def test_guided_filter_and_idcrop():
+    g = np.random.rand(64, 64).astype(np.float32)
+    assert guided_filter(g, g, 3, 1e-3).shape == g.shape
+    a = np.zeros((200, 100), np.float32); a[40:190, 30:70] = 1
+    rgb = np.full((200, 100, 3), 120, np.uint8)
+    c = id_crop(rgb, a)
+    assert abs(c.shape[1] / c.shape[0] - 0.75) < 0.03
