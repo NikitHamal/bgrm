@@ -1,1 +1,99 @@
-{"models": []}
+{
+ "updated": "2026-12-02T22:03:19Z",
+ "models": [
+  {
+   "id": "s0",
+   "files": {
+    "fp32": "nepmatte_s0_416x320.fp32.onnx",
+    "fp16": "nepmatte_s0_416x320.fp16.onnx"
+   },
+   "sizes": {
+    "fp32": 3.8,
+    "fp16": 1.9
+   },
+   "mb": 3.8,
+   "hw": [
+    416,
+    320
+   ],
+   "status": "training",
+   "step": null,
+   "mad": null,
+   "parity": {
+    "max_abs": 3.337860107421875e-06,
+    "mean_abs": 1.4812877680014935e-07
+   },
+   "exported": "2026-12-02T22:03:07Z"
+  },
+  {
+   "id": "s1",
+   "files": {
+    "fp32": "nepmatte_s1_512x384.fp32.onnx",
+    "fp16": "nepmatte_s1_512x384.fp16.onnx"
+   },
+   "sizes": {
+    "fp32": 5.4,
+    "fp16": 2.7
+   },
+   "mb": 5.4,
+   "hw": [
+    512,
+    384
+   ],
+   "status": "training",
+   "step": null,
+   "mad": null,
+   "parity": {
+    "max_abs": 5.513429641723633e-07,
+    "mean_abs": 2.6010809506260557e-08
+   },
+   "exported": "2026-12-02T22:03:08Z"
+  },
+  {
+   "id": "s2",
+   "files": {
+    "fp32": "nepmatte_s2_512x384.fp32.onnx",
+    "fp16": "nepmatte_s2_512x384.fp16.onnx"
+   },
+   "sizes": {
+    "fp32": 28.2,
+    "fp16": 14.2
+   },
+   "mb": 28.2,
+   "hw": [
+    512,
+    384
+   ],
+   "status": "training",
+   "step": null,
+   "mad": null,
+   "parity": {
+    "max_abs": 1.446260284865275e-07,
+    "mean_abs": 2.5797083580414437e-08
+   },
+   "exported": "2026-12-02T22:03:10Z"
+  },
+  {
+   "id": "l1",
+   "files": {
+    "fp16": "nepmatte_l1_768x576.fp16.onnx"
+   },
+   "sizes": {
+    "fp16": 58.1
+   },
+   "mb": 58.1,
+   "hw": [
+    768,
+    576
+   ],
+   "status": "training",
+   "step": null,
+   "mad": null,
+   "parity": {
+    "max_abs": 3.6656856536865234e-06,
+    "mean_abs": 5.0636842274798255e-08
+   },
+   "exported": "2026-12-02T22:03:19Z"
+  }
+ ]
+}
