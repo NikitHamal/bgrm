@@ -52,7 +52,7 @@ def main():
 
     assert torch.cuda.is_available(), "no CUDA device visible"
     print("GPU:", torch.cuda.get_device_name(0), f"{torch.cuda.get_device_properties(0).total_memory/2**30:.0f} GB", flush=True)
-    batches = {"nepmatte_l1": 64, "nepmatte_s2": 128, "nepmatte_s1": 128, "nepmatte_s0": 160}
+    batches = {"nepmatte_l1": 64, "nepmatte_s2": 64, "nepmatte_s1": 64, "nepmatte_s0": 80}
     os.makedirs(a.out, exist_ok=True)
     t0 = time.time()
     ok, plain = run(a.presets, a.out, a.data, False, batches)

@@ -24,7 +24,8 @@ import time
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 # (preset, batch@512x384, workers)
-PLAN = {"nepmatte_l1": (64, 6), "nepmatte_s2": (128, 5), "nepmatte_s1": (128, 5), "nepmatte_s0": (160, 4)}
+# batch sizes sized for ONE 96 GB card shared by 5 concurrent trainers (S nets at 512x384 need ~11 GB per 64 images)
+PLAN = {"nepmatte_l1": (64, 6), "nepmatte_s2": (64, 5), "nepmatte_s1": (64, 5), "nepmatte_s0": (80, 4)}
 
 
 def launch(preset, out, a, minutes, batch, workers, extra=()):
@@ -38,7 +39,7 @@ def launch(preset, out, a, minutes, batch, workers, extra=()):
     os.makedirs(out, exist_ok=True)
     log = open(os.path.join(out, "stdout.log"), "a")
     print("launch:", " ".join(cmd), flush=True)
-    return subprocess.Popen(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, env={**os.environ, "PYTHONUNBUFFERED": "1"})
+    return subprocess.Popen(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, env={**os.environ, "PYTHONUNBUFFERED": "1", "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"})
 
 
 def wait_all(procs, deadline):
@@ -101,7 +102,7 @@ def main():
         procs[preset] = launch(preset, os.path.join(a.runs, preset + "_p2"), a, p2 * (1.0), batch, workers, extra)
     if not a.only or "nepmatte_l0" in a.only:  # mid-tier desktop model, distilled from L1
         if os.path.exists(teacher):
-            procs["nepmatte_l0"] = launch("nepmatte_l0", os.path.join(a.runs, "nepmatte_l0_p2"), a, p2, 96, 4,
+            procs["nepmatte_l0"] = launch("nepmatte_l0", os.path.join(a.runs, "nepmatte_l0_p2"), a, p2, 48, 4,
                                           ["--teacher", teacher, "--kd", "0.6", "--hi-frac", "0.1"])
     wait_all(procs, time.time() + p2 * 60)
 
