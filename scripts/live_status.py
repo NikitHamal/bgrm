@@ -114,13 +114,15 @@ def main():
     seen, last_samples = {}, 0.0
     while True:
         runs = [parse_run(d) for d in sorted(glob.glob(os.path.join(a.runs, "*_p[12]")))]
+        budgets = {}
+        sl0 = os.path.join(a.runs, "session.log")
+        if os.path.exists(sl0):
+            for ln in open(sl0, errors="replace"):
+                m = re.search(r"--out (\S+) .*--minutes (\S+)", ln)
+                if ln.startswith("launch:") and m:
+                    budgets[os.path.basename(m.group(1))] = float(m.group(2))
         for r in runs:  # ETA from the trainer's own wall-clock budget
-            cfgm = None
-            lg = os.path.join(a.runs, r["name"], "stdout.log")
-            if os.path.exists(lg):
-                head = open(lg, errors="replace").read(6000)
-                m = re.search(r"--minutes (\S+)", head)
-                cfgm = float(m.group(1)) if m else None
+            cfgm = budgets.get(r["name"])
             r["budget_min"] = cfgm
             if r["last"] and r["budget_min"]:
                 r["progress"] = min(1.0, r["last"]["min"] / r["budget_min"])
