@@ -118,6 +118,7 @@ def main():
     ap.add_argument("--loop-min", type=float, default=0, help="repeat every N minutes (models are re-exported every --models-every-min)")
     ap.add_argument("--models-every-min", type=float, default=120)
     ap.add_argument("--first-models-after-min", type=float, default=None, help="delay before the first model export in loop mode")
+    ap.add_argument("--trigger", default="/data/trigger_models", help="if this file exists, re-export models now (touched by scripts/ship.py)")
     ap.add_argument("--msg", default="site update")
     a = ap.parse_args()
     t_models = 0.0
@@ -144,7 +145,10 @@ def main():
         for f in glob.glob(os.path.join(a.live, "*")):
             if f.endswith((".json", ".jpg")) and ".tmp" not in f:
                 shutil.copy(f, ld)
-        if a.models or (a.loop_min and time.time() - t_models > a.models_every_min * 60):
+        trig = os.path.exists(a.trigger)
+        if trig:
+            os.remove(a.trigger)
+        if a.models or trig or (a.loop_min and time.time() - t_models > a.models_every_min * 60):
             ms = export_models(a.runs, a.site, a.cache)
             t_models = time.time()
             print("models:", [(m["id"], m["status"], m["sizes"]) for m in ms], flush=True)
