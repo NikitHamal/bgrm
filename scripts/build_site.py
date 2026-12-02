@@ -117,9 +117,12 @@ def main():
     ap.add_argument("--push", action="store_true")
     ap.add_argument("--loop-min", type=float, default=0, help="repeat every N minutes (models are re-exported every --models-every-min)")
     ap.add_argument("--models-every-min", type=float, default=120)
+    ap.add_argument("--first-models-after-min", type=float, default=None, help="delay before the first model export in loop mode")
     ap.add_argument("--msg", default="site update")
     a = ap.parse_args()
     t_models = 0.0
+    if a.loop_min and a.first_models_after_min is not None:
+        t_models = time.time() - (a.models_every_min - a.first_models_after_min) * 60
     while True:
         os.makedirs(a.site, exist_ok=True)
         if not os.path.isdir(os.path.join(a.site, ".git")):
