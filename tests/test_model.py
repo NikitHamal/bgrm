@@ -27,5 +27,7 @@ def test_refinement_heads_start_as_identity():
     cfg = NepMatteConfig.from_dict({**PRESETS["nepmatte_s0"].to_dict(), "pretrained": False})
     m = NepMatte(cfg).eval()
     o = m(torch.rand(1, 3, 64, 64) * 255, aux=True)
-    up = torch.nn.functional.interpolate(o["l8"], scale_factor=8, mode="bilinear")
+    up = o["l8"]
+    for _ in range(3):
+        up = torch.nn.functional.interpolate(up, scale_factor=2, mode="bilinear", align_corners=False)
     assert torch.allclose(o["l1"], up, atol=1e-5)
