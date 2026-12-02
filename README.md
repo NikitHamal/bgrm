@@ -28,6 +28,9 @@ Measured so far (random weights, ONNX Runtime CPU, server-class x86 core - speed
   consented Nepali school-photo test set (`docs/DATA.md`: none exists in this repo yet - it must be collected).
 * Web demo and Android app are source-complete but were not executed in a browser/device here.
 
+Smoke training on real data (14 CPU-minutes, 0.3 epoch, S1 @256x192): held-out IoU 0.97, OOD-photo IoU 0.95, hair edges still coarse -
+see `docs/EXPERIMENTS.md` and `docs/results/samples_s1_cpu14min.jpg`. This validates the pipeline, not the final quality.
+
 ## Quick start
 
 ```bash
