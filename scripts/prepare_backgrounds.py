@@ -42,6 +42,8 @@ def main():
     ap.add_argument("--raw", default="/tmp/data/raw/bg")
     ap.add_argument("--out", default="/tmp/data/stores")
     ap.add_argument("--extra", nargs="*", default=[], help="extra image dirs")
+    ap.add_argument("--max-train", type=int, default=9000)
+    ap.add_argument("--max-val", type=int, default=400)
     ap.add_argument("--workers", type=int, default=os.cpu_count() or 8)
     a = ap.parse_args()
     files = []
@@ -55,6 +57,9 @@ def main():
     with Pool(a.workers) as pool:
         for f, cs in zip(files, pool.imap(crops, files, chunksize=16)):
             (va if int(hashlib.md5(f.encode()).hexdigest(), 16) % 50 == 0 else tr).extend(cs)
+    rng = np.random.default_rng(0)
+    tr = [tr[i] for i in sorted(rng.choice(len(tr), min(a.max_train, len(tr)), replace=False))]
+    va = [va[i] for i in sorted(rng.choice(len(va), min(a.max_val, len(va)), replace=False))]
     os.makedirs(a.out, exist_ok=True)
     np.save(os.path.join(a.out, "bg_train.npy"), np.stack(tr))
     np.save(os.path.join(a.out, "bg_val.npy"), np.stack(va))
