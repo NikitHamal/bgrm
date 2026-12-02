@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>NepMatte · live training</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="m3.css" />
+</head>
+<body>
+<header class="appbar">
+  <div class="brand"><div class="logo">न</div><span>NepMatte <span class="sub muted" style="font-weight:400;font-size:.8rem">· live</span></span></div>
+  <div class="spacer"></div>
+  <nav class="nav">
+    <a href="index.html">Try it</a>
+    <a class="active" href="live.html">Live training</a>
+    <a href="https://github.com/NikitHamal/bgrm" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+</header>
+<main>
+  <section class="hero">
+    <div class="row"><span id="dot" class="dot off"></span><span id="state" class="label">connecting…</span></div>
+    <h1 class="display">Training on an <span class="accent">RTX PRO 6000</span>, live.</h1>
+    <p class="muted">Five models train concurrently on one Blackwell GPU: the S family for phones and the L family for desktops. This page refreshes itself every 20 s from the training box.</p>
+  </section>
+
+  <section class="grid g4" id="top"></section>
+  <section class="card elevated col" style="margin-top:16px">
+    <div class="row"><h2 class="title">Session</h2><span class="spacer"></span><span id="clock" class="mono muted"></span></div>
+    <div class="lp"><i id="sbar" style="width:0%"></i></div>
+  </section>
+
+  <h2 class="headline" style="margin:32px 0 12px">Runs</h2>
+  <section class="grid g2" id="runs"></section>
+
+  <h2 class="headline" style="margin:32px 0 12px">Held-out evaluation</h2>
+  <div class="card outlined scroll"><table id="evals"><thead><tr><th>Run</th><th>Step</th><th>Min</th><th>val MAD ↓</th><th>val SAD ↓</th><th>Grad ↓</th><th>Unknown-region MAD ↓</th><th>Real-photo MAD ↓</th><th>OOD MAD ↓</th></tr></thead><tbody></tbody></table></div>
+  <p class="muted">MAD/MSE ×10⁻³, SAD &amp; Grad ÷10³ (lower is better). “val” = held-out portraits on held-out backgrounds; “real” = untouched held-out photos; “OOD” = out-of-distribution photos.</p>
+
+  <h2 class="headline" style="margin:32px 0 12px">Samples <span class="muted" style="font-weight:400;font-size:.9rem">· input | ground-truth | prediction | on ID blue</span></h2>
+  <section class="grid g2 samples" id="samples"></section>
+
+  <h2 class="headline" style="margin:32px 0 12px">Orchestrator log</h2>
+  <pre class="card filled mono" id="log" style="overflow:auto;font-size:.75rem;white-space:pre-wrap"></pre>
+  <div class="footer">Updated <span id="upd">—</span></div>
+</main>
+<script type="module" src="live.js"></script>
+</body>
+</html>

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>NepMatte · on-device background removal for Nepali student ID photos</title>
+<meta name="description" content="NepMatte: tiny trimap-free portrait matting models that run fully in your browser. Photos never leave your device." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="m3.css" />
+</head>
+<body>
+<header class="appbar">
+  <div class="brand"><div class="logo">न</div><span>NepMatte <span class="sub muted" style="font-weight:400;font-size:.8rem">· bgrm</span></span></div>
+  <div class="spacer"></div>
+  <nav class="nav">
+    <a class="active" href="index.html">Try it</a>
+    <a href="live.html">Live training</a>
+    <a href="https://github.com/NikitHamal/bgrm" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+</header>
+
+<main>
+  <section class="hero">
+    <span class="chip badge ok" style="width:fit-content"><span class="dot"></span>&nbsp;100% on-device · no upload</span>
+    <h1 class="display">Student ID photos,<br /><span class="accent">background gone</span> in a blink.</h1>
+    <p class="muted">NepMatte is a family of tiny, trimap-free portrait-matting networks built for Nepali school ID photos.
+      The <b>S</b> family targets low-end Android phones; the <b>L</b> family targets laptops and desktops, even CPU-only. Everything below runs in <i>your</i> browser.</p>
+  </section>
+
+  <section class="grid" style="grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); align-items: start;">
+    <div class="col">
+      <div class="card elevated col">
+        <div class="row"><h2 class="title">1 · Pick a model</h2><span class="spacer"></span><span id="backend" class="chip badge">backend: …</span></div>
+        <div class="seg" id="fam"><button data-f="S" class="sel">S · Phones</button><button data-f="L">L · Desktop</button></div>
+        <div class="grid g2" id="models" style="grid-template-columns: 1fr;"></div>
+        <div id="mload" class="lp indet" style="visibility:hidden"><i></i></div>
+      </div>
+
+      <div class="card outlined col">
+        <h2 class="title">2 · Add a photo</h2>
+        <label class="drop" id="drop">
+          <input id="file" type="file" accept="image/*" hidden />
+          <div style="font-size:2rem">📷</div>
+          <div class="title">Drop, paste or tap to choose</div>
+          <div class="muted">JPG / PNG / WebP · phone photos are fine</div>
+        </label>
+        <div class="row"><button class="btn tonal" id="cam">Take photo</button><button class="btn outlined" id="bench">Benchmark this model</button></div>
+        <input id="camfile" type="file" accept="image/*" capture="user" hidden />
+        <div id="benchout" class="muted"></div>
+      </div>
+
+      <div class="card col">
+        <h2 class="title">3 · Background &amp; framing</h2>
+        <div class="row" id="sw">
+          <button class="swatch sel" data-c="#ffffff" style="background:#ffffff" title="White"></button>
+          <button class="swatch" data-c="#1c4abe" style="background:#1c4abe" title="Blue"></button>
+          <button class="swatch" data-c="#6ea0eb" style="background:#6ea0eb" title="Light blue"></button>
+          <button class="swatch" data-c="#c81419" style="background:#c81419" title="Red"></button>
+          <button class="swatch" data-c="#e8e8e8" style="background:#e8e8e8" title="Grey"></button>
+          <input id="color" type="color" value="#ffffff" style="width:40px;height:40px;border:0;background:none;padding:0" title="Custom" />
+        </div>
+        <label class="switch"><input id="transparent" type="checkbox" /> Transparent PNG</label>
+        <label class="switch"><input id="idcrop" type="checkbox" /> ID crop 35×45 mm (413×531)</label>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="card elevated col">
+        <div class="row"><h2 class="title">Result</h2><span class="spacer"></span><span id="timing" class="chip badge">—</span><button class="btn filled" id="save" disabled>Save PNG</button></div>
+        <div class="stage" id="stage"><div class="muted" style="padding:60px 20px;text-align:center">Your result appears here.<br />Drag the handle to compare.</div></div>
+        <div id="status" class="muted"></div>
+      </div>
+      <div class="card tonal">
+        <h3 class="title">Privacy by design</h3>
+        <p style="margin:6px 0 0">The model file is downloaded once and cached by your browser. Your photo is processed locally with ONNX Runtime Web (WebGPU when available, WebAssembly otherwise) and is never uploaded.</p>
+      </div>
+    </div>
+  </section>
+
+  <section style="margin-top:36px" class="col">
+    <h2 class="headline">Model family</h2>
+    <div class="card outlined scroll"><table id="mtable"><thead><tr><th>Model</th><th>Target</th><th>Params</th><th>Input</th><th>File</th><th>Status</th><th>Held-out MAD</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <div class="footer">Made in Nepal 🇳🇵 · <a href="https://github.com/NikitHamal/bgrm" target="_blank" rel="noopener">source &amp; research</a> · <a href="live.html">watch it train live</a></div>
+</main>
+<div id="snack"></div>
+<script type="module" src="main.js"></script>
+</body>
+</html>
