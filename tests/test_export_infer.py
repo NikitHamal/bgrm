@@ -41,3 +41,18 @@ def test_guided_filter_and_idcrop():
     rgb = np.full((200, 100, 3), 120, np.uint8)
     c = id_crop(rgb, a)
     assert abs(c.shape[1] / c.shape[0] - 0.75) < 0.03
+
+
+def test_int8_gate_and_degrade(tmp_path):
+    from nepmatte.export import degrade_arrays, int8_gate
+
+    m = _tiny()
+    p = str(tmp_path / "m.onnx")
+    export_onnx(m, p, (128, 96))
+    arr = [(np.random.rand(1, 3, 128, 96) * 255).astype(np.float32) for _ in range(4)]
+    deg = degrade_arrays(arr)
+    assert len(deg) == 4 and all(d.shape == arr[0].shape and d.dtype == np.float32 and d.min() >= 0 and d.max() <= 255 for d in deg)
+    q = quantize_int8(p, str(tmp_path / "q.onnx"), arr + deg, 99.99, "Percentile")
+    g = int8_gate(p, q, arr)
+    assert set(g) >= {"mean_abs_diff", "p95_abs_diff", "ok"} and np.isfinite(g["mean_abs_diff"])
+    assert not int8_gate(p, q, arr, max_mean=-1.0)["ok"]

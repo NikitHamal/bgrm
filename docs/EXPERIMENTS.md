@@ -38,6 +38,23 @@ What E2 does establish: data stores, GPU-side augmentation (run on CPU here), lo
 `pytest`: 18 tests pass on the MoLab box (model shapes/grad/identity-init, losses/metrics, store/compositor/foreground estimation,
 ONNX parity < 1e-3, int8 QDQ runs, guided filter/ID crop, train smoke incl. hi-res stage, KD + init + resume, export_all + CLI).
 
-## Not yet run (needs the GPU session)
-Everything in docs/DESIGN.md "Ablations", the L-family training, distillation gains, int8 vs fp32 quality, comparison against MODNet/RVM/P3M-Net/BiRefNet,
-torch.compile and bf16 behaviour on Blackwell (preflight tests these), any real-device latency, the web/Android apps.
+## E4 - GPU session: CPU stress suite on phase-1 EMA (difficult photos), 14 conditions x 24 held-out subjects
+`scripts/hard_eval.py` re-photographs held-out subjects under hard conditions (MAD x1e3, lower is better; run niced on the box CPU, never on the GPU).
+Phase 1 (p1) weak spots, identical across all sizes: **tilted 28 deg (~22-24), messaging-app low-res (S1/S2 ~22, S0 78, L1 65), dark-on-dark wall (S0 34, S1/S2 11, L1 18),
+motion blur (~12-15), low light + noise (7-15), far subject (S0 12), edge-cropped (S0 11)**. Clean/camouflage/white-on-white/backlit/warm are all 1.4-3.
+Reaction: phase 2 launched with wider rotation (+-26 deg), scale (up to 1.75), and low-contrast / motion / low-light / low-res augmentation (`gpu_aug.py`).
+Early phase-2 read (45 min in, peak LR, EMA still noisy): tilted 22 -> 3-10, far-subject S0 12 -> 3, L1 low-res 65 -> 30, L1 motion 15 -> 7; clean-condition MAD
+temporarily up for S1 (high LR) - to be re-measured on the final EMA.
+
+## E5 - shipped-artefact audit (fp32 vs fp16 vs int8 through ONNX Runtime CPU on the same hard suite)
+| case set (mean MAD x1e3) | S1 fp32 | S1 fp16 | S1 int8 | S0 fp32 | S0 int8 |
+|---|---|---|---|---|---|
+| 14 hard conditions | 7.02 | 7.02 | 7.26 | 12.4 | **33.9** |
+
+fp16 is lossless; S1 int8 is fine; **S0 int8 collapses on hard inputs (camouflage 2.8 -> 26, edge-cropped 6 -> 91, low-res 67 -> 113)** even though it looks acceptable on
+clean photos. Fix: `export.py` now (a) calibrates on clean + degraded inputs, (b) tries Percentile 99.999 / 99.99 / MinMax, and (c) **gates** each int8 file against fp32 on clean +
+degraded inputs (mean |diff| <= 2, p95 <= 6 on the 0..255 alpha scale), deleting and flagging (`int8_rejected`) any file that fails. On the p1 S0 weights all three
+trials failed (mean diff 7.1 / 7.1 / 15.5) so S0 ships fp16 (1.9 MB) - already tiny. Tests: `test_int8_gate_and_degrade`.
+
+## Not yet run
+Ablations in docs/DESIGN.md, comparison against MODNet/RVM/P3M-Net/BiRefNet on the same suite, real-device latency, the web/Android apps on hardware, a consented Nepali school-photo test set.

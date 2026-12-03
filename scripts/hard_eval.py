@@ -161,9 +161,21 @@ def run_model(model, img, bs=4):
     return torch.cat(ps)
 
 
+class _OrtModel:
+    """Callable with the same contract as the torch model: [B,3,H,W] in 0..255 -> alpha [B,1,H,W] (batch run one by one)."""
+
+    def __init__(self, sess):
+        self.sess = sess
+
+    def __call__(self, x):
+        outs = [torch.from_numpy(self.sess.run(None, {"image": x[i : i + 1].numpy().astype(np.float32)})[0].astype(np.float32)) for i in range(x.shape[0])]
+        return torch.cat(outs)
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--ckpt", action="append", required=True, help="name=path (repeatable)")
+    ap.add_argument("--ckpt", action="append", default=[], help="name=path (repeatable)")
+    ap.add_argument("--onnx", action="append", default=[], help="name=file.onnx (repeatable): evaluate the SHIPPED fp32/fp16/int8 artefact via ORT-CPU (input HxW read from the graph)")
     ap.add_argument("--hw", action="append", default=[], help="name=HxW (default 512x384)")
     ap.add_argument("--data", default="/data/stores")
     ap.add_argument("--out", required=True)
@@ -176,11 +188,22 @@ def main():
     store = RGBAStore(os.path.join(a.data, "val"))
     bank = load_bank(os.path.join(a.data, "bg_val.npy"), torch.device("cpu"))
     report = {"ts": time.time(), "n": a.n, "models": {}}
-    for spec in a.ckpt:
+    for spec in [("t", s_) for s_ in a.ckpt] + [("o", s_) for s_ in a.onnx]:
+        kind, spec = spec
         name, path = spec.split("=", 1)
         hw = hws.get(name, (512, 384))
         t0 = time.time()
-        model = load_checkpoint(path, build_model=True)[0].eval()
+        if kind == "o":
+            import onnxruntime as ort
+
+            so = ort.SessionOptions()
+            so.intra_op_num_threads = a.threads
+            sess = ort.InferenceSession(path, so, providers=["CPUExecutionProvider"])
+            shp = sess.get_inputs()[0].shape
+            hw = (int(shp[2]), int(shp[3]))
+            model = _OrtModel(sess)
+        else:
+            model = load_checkpoint(path, build_model=True)[0].eval()
         cases = build_cases(store, bank, hw, a.n)
         res, sheet = {}, []
         for cname, (img, gt) in cases.items():

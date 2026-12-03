@@ -86,7 +86,48 @@ def calib_arrays(store_prefix: str, hw: Tuple[int, int], n: int = 64):
     return out
 
 
-def quantize_int8(src: str, dst: str, arrays) -> Optional[str]:
+def degrade_arrays(arrays, seed: int = 1):
+    """Hard-input variants (low light + sensor noise, motion blur, messaging-app low-res/JPEG, dim wall) of 0..255 NCHW arrays.
+
+    Used both to widen the int8 calibration ranges and to *gate* int8 artefacts: an int8 file that matches fp32 on clean
+    photos but collapses on difficult ones (found for S0 in the CPU stress suite) must never be shipped."""
+    import cv2
+
+    rng = np.random.default_rng(seed)
+    out = []
+    for i, a in enumerate(arrays):
+        x = a[0].transpose(1, 2, 0).astype(np.float32)
+        k = i % 4
+        if k == 0:  # low light + noise
+            x = (np.clip(x / 255, 1e-4, 1) ** 1.5 * 0.45) * 255 + rng.normal(0, 14, x.shape)
+        elif k == 1:  # motion blur
+            x = cv2.filter2D(x, -1, np.full((1, 17), 1 / 17, np.float32), borderType=cv2.BORDER_REPLICATE)
+        elif k == 2:  # messaging low-res + JPEG q22
+            h, w = x.shape[:2]
+            sm = cv2.resize(x, (max(8, int(w * 0.3)), max(8, int(h * 0.3))), interpolation=cv2.INTER_AREA).clip(0, 255).astype(np.uint8)
+            sm = cv2.imdecode(cv2.imencode(".jpg", sm[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, 22])[1], 1)[..., ::-1]
+            x = cv2.resize(sm, (w, h), interpolation=cv2.INTER_LINEAR).astype(np.float32)
+        else:  # dim / low-contrast wall
+            x = (np.clip(x / 255, 1e-4, 1) ** 1.8 * 0.8) * 255
+        out.append(np.ascontiguousarray(x.clip(0, 255).transpose(2, 0, 1)[None], dtype=np.float32))
+    return out
+
+
+def int8_gate(fp32_path: str, int8_path: str, arrays, max_mean: float = 2.0, max_p95: float = 6.0) -> dict:
+    """Compare int8 vs fp32 alpha (0..255 scale) on clean + degraded inputs. Returns metrics + `ok`."""
+    import onnxruntime as ort
+
+    f = ort.InferenceSession(fp32_path, providers=["CPUExecutionProvider"])
+    q = ort.InferenceSession(int8_path, providers=["CPUExecutionProvider"])
+    d = []
+    for x in list(arrays) + degrade_arrays(arrays):
+        d.append(float(np.abs(f.run(None, {"image": x})[0] - q.run(None, {"image": x})[0]).mean() * 255))
+    r = {"mean_abs_diff": float(np.mean(d)), "p95_abs_diff": float(np.percentile(d, 95)), "n": len(d)}
+    r["ok"] = bool(r["mean_abs_diff"] <= max_mean and r["p95_abs_diff"] <= max_p95)
+    return r
+
+
+def quantize_int8(src: str, dst: str, arrays, percentile: float = 99.999, method: str = "Percentile") -> Optional[str]:
     from onnxruntime.quantization import CalibrationMethod, QuantFormat, QuantType, quantize_static
     from onnxruntime.quantization.shape_inference import quant_pre_process
 
@@ -98,7 +139,7 @@ def quantize_int8(src: str, dst: str, arrays) -> Optional[str]:
     quantize_static(
         pre, dst, _Calib(arrays), quant_format=QuantFormat.QDQ, per_channel=True,
         activation_type=QuantType.QUInt8, weight_type=QuantType.QInt8,
-        calibrate_method=CalibrationMethod.Percentile, extra_options={"CalibPercentile": 99.999},
+        calibrate_method=getattr(CalibrationMethod, method), extra_options={"CalibPercentile": percentile} if method == "Percentile" else {},
     )
     if pre != src and os.path.exists(pre):
         os.remove(pre)
@@ -118,8 +159,23 @@ def export_all(ckpt: str, out_dir: str, hw: Optional[Tuple[int, int]] = None, ca
         info["fp16_mb"] = os.path.getsize(base + ".fp16.onnx") / 2**20
     if int8 and calib_store and os.path.exists(calib_store + ".json"):
         try:
-            quantize_int8(base + ".fp32.onnx", base + ".int8.onnx", calib_arrays(calib_store, hw))
-            info["int8_mb"] = os.path.getsize(base + ".int8.onnx") / 2**20
+            clean = calib_arrays(calib_store, hw)
+            calib = clean + degrade_arrays(clean[:32], seed=2)  # ranges must cover hard inputs too
+            best = None
+            for pct, meth in ((99.999, "Percentile"), (99.99, "Percentile"), (100.0, "MinMax")):  # keep the first that passes the gate
+                quantize_int8(base + ".fp32.onnx", base + ".int8.onnx", calib, pct, meth)
+                gate = int8_gate(base + ".fp32.onnx", base + ".int8.onnx", clean[:24])
+                gate.update(method=meth, percentile=pct)
+                info.setdefault("int8_trials", []).append(gate)
+                if gate["ok"]:
+                    best = gate
+                    break
+            if best:
+                info["int8_mb"] = os.path.getsize(base + ".int8.onnx") / 2**20
+                info["int8_gate"] = best
+            else:  # never ship an int8 file that is unfaithful on hard inputs
+                os.remove(base + ".int8.onnx")
+                info["int8_rejected"] = "failed fp32-agreement gate on degraded inputs; use fp16/fp32"
         except Exception as e:  # keep fp32/fp16 deliverables even if quantisation fails
             info["int8_error"] = repr(e)
     json.dump(info, open(base + ".export.json", "w"), indent=2)
