@@ -46,6 +46,8 @@ def parse_run(d: str) -> dict:
         if ln.startswith("{") and '"step"' in ln and '"eval"' not in ln:
             try:
                 r["train"].append(json.loads(ln))
+                if r["status"] == "done":  # training lines after a TRAINING_DONE => relaunched run
+                    r["status"] = "training"
             except Exception:
                 pass
         elif ln.startswith("EVAL "):
@@ -53,6 +55,8 @@ def parse_run(d: str) -> dict:
                 r["eval"].append(json.loads(ln[5:]))
             except Exception:
                 pass
+        elif ln.startswith("RESUMED at step"):  # trainer was stopped (SIGTERM checkpoint) and relaunched: not done any more
+            r["status"], r["final_eval"] = "training", None
         elif ln.startswith("FINAL_EVAL"):
             r["final_eval"] = ln
         elif "params, device" in ln:

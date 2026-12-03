@@ -9,7 +9,7 @@ Usage:
     python scripts/molab_exec.py --put local.py /tmp/remote.py   # upload a text/binary file (base64 chunks)
 
 Environment:
-    MOLAB_URL         default https://sb-eb7c1b89cb41beed.sb.molab.run/
+    MOLAB_URL         default https://sb-44d8b0afb4b2c522.sb.molab.run/
     MOLAB_TOKEN_FILE  default /tmp/molab_token   (NEVER commit this file)
     MOLAB_SESSION     stable session id; auto-discovered from /api/status if unset
 """
@@ -24,7 +24,7 @@ import textwrap
 import urllib.error
 import urllib.request
 
-URL = os.environ.get("MOLAB_URL", "https://sb-eb7c1b89cb41beed.sb.molab.run/").rstrip("/")
+URL = os.environ.get("MOLAB_URL", "https://sb-44d8b0afb4b2c522.sb.molab.run/").rstrip("/")
 TOKEN_FILE = os.environ.get("MOLAB_TOKEN_FILE", "/tmp/molab_token")
 
 
@@ -50,13 +50,48 @@ def discover_session() -> str:
 
     env = dict(os.environ, MARIMO_TOKEN=_token())
     out = subprocess.run(["marimo", "pair", "list", "--url", URL + "/"], env=env, capture_output=True, text=True).stdout
-    for tok in out.replace('"', " ").split():
-        if tok.startswith("sess-"):
-            return tok
+    toks = [t for t in out.replace('"', " ").replace(",", " ").split() if t.startswith("sess-")]
+    if toks:
+        return toks[-1]
     raise SystemExit("could not discover a marimo session id; set MOLAB_SESSION")
 
 
+def execute_cli(code: str) -> bool:
+    """Newer marimo servers (>=0.25) moved the REST path: go through the official `marimo pair execute` CLI."""
+    import shutil
+    import subprocess
+    import tempfile
+
+    exe = shutil.which("marimo") or os.path.expanduser("~/.local/bin/marimo")
+    sid = discover_session()
+    with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False) as f:
+        f.write(code)
+    env = dict(os.environ, MARIMO_TOKEN=_token())
+    r = subprocess.run([exe, "pair", "execute", "--url", URL + "/", "--session", sid, "--file", f.name], env=env, capture_output=True, text=True)
+    os.unlink(f.name)
+    try:
+        d = json.loads(r.stdout)
+    except Exception:
+        print(r.stdout, r.stderr)
+        return False
+    sys.stdout.write((d.get("stdout") or "") + "\n")
+    if d.get("stderr"):
+        sys.stderr.write(d["stderr"])
+    if not d.get("success"):
+        print(d.get("error") or d)
+    return bool(d.get("success"))
+
+
 def execute(code: str, stream: bool = True) -> bool:
+    try:
+        return _execute_rest(code)
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise
+        return execute_cli(code)
+
+
+def _execute_rest(code: str) -> bool:
     sid = discover_session()
     resp = _req(
         "/api/kernel/execute",

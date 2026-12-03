@@ -56,5 +56,34 @@ clean photos. Fix: `export.py` now (a) calibrates on clean + degraded inputs, (b
 degraded inputs (mean |diff| <= 2, p95 <= 6 on the 0..255 alpha scale), deleting and flagging (`int8_rejected`) any file that fails. On the p1 S0 weights all three
 trials failed (mean diff 7.1 / 7.1 / 15.5) so S0 ships fp16 (1.9 MB) - already tiny. Tests: `test_int8_gate_and_degrade`.
 
+## E6 - CUDA MPS trial (negative result)
+Five trainers share one GPU at ~290 W of 600 W while reporting 100 % util (mobile-style nets are memory-bandwidth/latency bound). We stopped all trainers with
+SIGTERM (exact checkpoint), started a **local** MPS daemon (unix socket only, no network service) and resumed (`scripts/resume_mps.sh`). Per-trainer img/s
+was unchanged (L1 46.6 -> 47.4, S1 48.5 -> 50.9, S0 53.8 -> 57.9, S2 43.9 -> 41.8, L0 34.3 -> 29.0): the limiter is not time-slicing. Cost: ~8 min of GPU. Not repeated.
+Lesson recorded: a stopped trainer leaves a *zombie* under the marimo PID 1 (nobody reaps), so liveness checks must read `/proc/<pid>/stat` state, not `kill -0`.
+
+## E7 - hard-case suite at phase-2 minute 97 (EMA, 24 held-out subjects x 14 conditions, CPU)
+| condition (MAD x1e3, lower=better) | S0 | S1 | S2 | L0 | L1 |
+|---|---|---|---|---|---|
+| clean_flat | 1.9 | 1.7 | 1.4 | 2.5 | 2.5 |
+| camouflage | 3.7 | 2.8 | 2.3 | 4.3 | 2.7 |
+| white_on_white | 3.1 | 2.7 | 2.0 | 4.6 | 2.8 |
+| dark_on_dark | 43.6 | 13.5 | 11.4 | 38.6 | 17.6 |
+| busy_texture | 4.5 | 4.6 | 3.3 | 4.5 | 3.7 |
+| person_behind | 4.5 | 3.6 | 2.9 | 5.8 | 3.6 |
+| backlit | 2.9 | 2.3 | 1.7 | 2.9 | 2.5 |
+| low_light_noise | 12.2 | 7.1 | 7.5 | 15.4 | 9.6 |
+| motion_blur | 14.3 | 12.8 | 8.2 | 13.3 | 6.3 |
+| messaging_lowres | 60.6 | 18.1 | 19.3 | 44.3 | 31.2 |
+| warm_cast | 2.1 | 2.0 | 1.7 | 2.6 | 2.6 |
+| far_subject | 2.8 | 1.8 | 1.6 | 2.0 | 4.5 |
+| edge_cropped | 5.7 | 8.6 | 2.2 | 28.2 | 4.3 |
+| tilted_28deg | 4.6 | 4.7 | 3.8 | 7.0 | 2.9 |
+| MEAN | 11.91 | 6.16 | 4.94 | 12.56 | 6.91 |
+
+Mean MAD over the 14 conditions: S0 11.9, S1 6.2, S2 4.9, L0 12.6, L1 6.9 (phase-1 baseline: S0 14.7, S1 7.5, S2 6.7, L1 10.9).
+Open weak spots: **dark subject on dark wall** (S0/L0 38-44), **messaging-app low-res** (S0 61, L0 44, L1 31, S1/S2 18-19), motion blur (6-14), L0 edge-cropped (28).
+These are the high-LR middle of phase 2 (cosine to ~0 over the remaining 3 h); re-measured at the end on the final EMA and on the shipped ONNX artefacts.
+
 ## Not yet run
 Ablations in docs/DESIGN.md, comparison against MODNet/RVM/P3M-Net/BiRefNet on the same suite, real-device latency, the web/Android apps on hardware, a consented Nepali school-photo test set.
