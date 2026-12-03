@@ -1,0 +1,126 @@
+{
+ "nepmatte_s0": {
+  "val": {
+   "sad": 3.289,
+   "mse": 10.275,
+   "mad": 16.729,
+   "grad": 0.787,
+   "unk_mad": 72.58,
+   "iou": 0.971,
+   "edge_mad": 132.172,
+   "n": 100,
+   "ms_per_img": 106.5
+  },
+  "ood": {
+   "sad": 5.634,
+   "mse": 20.052,
+   "mad": 28.654,
+   "grad": 0.965,
+   "unk_mad": 85.922,
+   "iou": 0.928,
+   "edge_mad": 123.165,
+   "n": 24,
+   "ms_per_img": 97.1
+  }
+ },
+ "nepmatte_s1": {
+  "val": {
+   "sad": 1.806,
+   "mse": 4.334,
+   "mad": 9.186,
+   "grad": 0.696,
+   "unk_mad": 51.33,
+   "iou": 0.984,
+   "edge_mad": 105.585,
+   "n": 100,
+   "ms_per_img": 99.7
+  },
+  "ood": {
+   "sad": 2.877,
+   "mse": 7.424,
+   "mad": 14.635,
+   "grad": 0.889,
+   "unk_mad": 67.443,
+   "iou": 0.972,
+   "edge_mad": 111.375,
+   "n": 24,
+   "ms_per_img": 101.1
+  }
+ },
+ "nepmatte_s2": {
+  "val": {
+   "sad": 1.579,
+   "mse": 3.372,
+   "mad": 8.029,
+   "grad": 0.658,
+   "unk_mad": 44.817,
+   "iou": 0.987,
+   "edge_mad": 94.278,
+   "n": 100,
+   "ms_per_img": 113.7
+  },
+  "ood": {
+   "sad": 4.024,
+   "mse": 13.174,
+   "mad": 20.468,
+   "grad": 0.887,
+   "unk_mad": 75.228,
+   "iou": 0.948,
+   "edge_mad": 115.699,
+   "n": 24,
+   "ms_per_img": 117.9
+  }
+ },
+ "u2net_human_seg": {
+  "val": {
+   "sad": 4.05,
+   "mse": 14.733,
+   "mad": 20.6,
+   "grad": 1.001,
+   "unk_mad": 81.125,
+   "iou": 0.963,
+   "edge_mad": 155.929,
+   "n": 100,
+   "ms_per_img": 342.5
+  },
+  "ood": {
+   "sad": 4.309,
+   "mse": 13.961,
+   "mad": 21.915,
+   "grad": 1.332,
+   "unk_mad": 88.392,
+   "iou": 0.962,
+   "edge_mad": 156.57,
+   "n": 24,
+   "ms_per_img": 359.4
+  }
+ },
+ "rmbg_1.4_q": {
+  "val": {
+   "sad": 3.5,
+   "mse": 10.575,
+   "mad": 17.801,
+   "grad": 1.391,
+   "unk_mad": 58.562,
+   "iou": 0.971,
+   "edge_mad": 111.584,
+   "n": 100,
+   "ms_per_img": 1406.0
+  },
+  "ood": {
+   "sad": 3.098,
+   "mse": 6.773,
+   "mad": 15.755,
+   "grad": 1.378,
+   "unk_mad": 47.872,
+   "iou": 0.978,
+   "edge_mad": 81.226,
+   "n": 24,
+   "ms_per_img": 1432.3
+  }
+ },
+ "_meta": {
+  "ts": 1796307367.6714084,
+  "note": "MAD/MSE x1e3, SAD/Grad /1e3, store resolution; CPU ORT"
+ }
+}
