@@ -69,13 +69,18 @@ class AugConfig:
     p_distract: float = 0.22  # another person behind the subject
     p_real: float = 0.25  # untouched photo (zoom-in only)
     p_defocus_bg: float = 0.4
-    scale: Tuple[float, float] = (0.75, 1.45)  # >1 => subject smaller
-    rot_deg: float = 12.0
-    shift: float = 0.18
+    scale: Tuple[float, float] = (0.75, 1.75)  # >1 => subject smaller (hard-case suite: far subjects)
+    rot_deg: float = 26.0  # tilted phones / heads (hard-case suite: tilted_28deg)
+    shift: float = 0.22
     p_flip: float = 0.5
     noise_max: float = 0.05
     p_degrade: float = 0.6
     p_downup: float = 0.3
+    # --- hard-case additions (driven by scripts/hard_eval.py findings) ---
+    p_lowcon: float = 0.07  # white-on-white / dark-on-dark studio wall, subject pulled towards the wall tone
+    p_motion: float = 0.10  # hand-shake motion blur
+    p_lowlight: float = 0.10  # dim exposure + strong sensor noise
+    p_lowres: float = 0.12  # messaging-app style: tiny downscale + banding + 8x8 blockiness
 
 
 class GPUCompositor:
@@ -190,6 +195,13 @@ class GPUCompositor:
                 Fd = (wd[:, :3] / (wd[:, 3:] + 1e-4)).clamp(0, 1)
                 bg = Fd * ad + bg * (1 - ad)
 
+        if train and cfg.p_lowcon > 0:
+            lc = self.coin(b, cfg.p_lowcon).float()[:, None, None, None]
+            tone = (self.coin(b, 0.6).float() * 0.91 + 0.05)[:, None, None, None]
+            k = self.u(b, 0.25, 0.5, 1, 1, 1) * lc
+            F_w = F_w * (1 - k) + tone * k
+            bg = bg * (1 - lc) + tone.expand_as(bg) * lc
+
         # slight independent colour shifts so fg/bg are not trivially matched
         if train:
             F_w = self._color(F_w, 0.5)
@@ -227,6 +239,31 @@ class GPUCompositor:
         # sensor noise (low light)
         nz = self.u(b, 0, cfg.noise_max, 1, 1, 1) * on
         img = img + torch.randn(img.shape, device=self.dev, generator=self.g) * nz
+        # ---- hard-case degradations -----------------------------------------------------------------
+        if cfg.p_motion > 0:
+            m = self.coin(b, cfg.p_motion).float()[:, None, None, None]
+            k = int(torch.randint(7, 24, (1,), device=self.dev, generator=self.g).item()) | 1
+            p = k // 2
+            if bool(self.coin(1, 0.5).item()):
+                mb = F.avg_pool2d(F.pad(img, (p, p, 0, 0), mode="replicate"), (1, k), 1)
+            else:
+                mb = F.avg_pool2d(F.pad(img, (0, 0, p, p), mode="replicate"), (k, 1), 1)
+            img = img * (1 - m) + mb * m
+        if cfg.p_lowlight > 0:
+            m = self.coin(b, cfg.p_lowlight).float()[:, None, None, None]
+            dark = img.clamp(1e-4, 1) ** self.u(b, 1.2, 1.7, 1, 1, 1) * self.u(b, 0.4, 0.75, 1, 1, 1)
+            dark = dark + torch.randn(img.shape, device=self.dev, generator=self.g) * self.u(b, 0.03, 0.09, 1, 1, 1)
+            img = img * (1 - m) + dark * m
+        if cfg.p_lowres > 0:
+            m = self.coin(b, cfg.p_lowres).float()[:, None, None, None]
+            f = float(self.u(1, 0.22, 0.5).item())
+            small = F.interpolate(img, scale_factor=f, mode="bilinear", align_corners=False, antialias=True)
+            levels = float(self.u(1, 24, 64).item())
+            small = (small * levels).round() / levels
+            lr = F.interpolate(small, size=img.shape[-2:], mode="bilinear", align_corners=False)
+            blk = F.interpolate(torch.randn(b, 1, max(1, img.shape[-2] // 8), max(1, img.shape[-1] // 8), device=self.dev, generator=self.g) * 0.015,
+                                size=img.shape[-2:], mode="nearest")
+            img = img * (1 - m) + (lr + blk) * m
         # global exposure + vignette
         h, w = img.shape[-2:]
         yy, xx = torch.meshgrid(torch.linspace(-1, 1, h, device=self.dev), torch.linspace(-1, 1, w, device=self.dev), indexing="ij")
