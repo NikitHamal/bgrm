@@ -87,3 +87,11 @@ These are the high-LR middle of phase 2 (cosine to ~0 over the remaining 3 h); r
 
 ## Not yet run
 Ablations in docs/DESIGN.md, comparison against MODNet/RVM/P3M-Net/BiRefNet on the same suite, real-device latency, the web/Android apps on hardware, a consented Nepali school-photo test set.
+
+## E8 - phase-3 hard-case polish with a quality gate (planned at phase-2 minute ~170, executes after phase 2)
+Open weak spots from E7 (dark-on-dark, messaging low-res, motion blur) can only be fixed by changing the training distribution, and the five
+phase-2 trainers saturate the 96 GB. So after they finish, `scripts/polish_p3.py` (detached, outbound-free) fine-tunes S0/S1/S2/L0 for ~10 min from the final EMA
+(lr 2e-4 cosine, EMA 0.997, hard-case aug x3 via the new `--hard-mult`, dark-wall share 0.5 via `--lowcon-dark`, no KD because composite GT is exact).
+**Gate per model (CPU, 16 held-out subjects x 14 conditions)**: hard mean MAD improves >= 3 %, mean of the 8 benign conditions regresses <= 10 %, and full-val MAD
+(comp, real) regresses <= 3 %; pass -> p3 replaces p2 (p2 kept as `*_p2_pre`), fail -> p2 ships. Result is written to `POLISH.md/json` and the live MoLab card; the
+orchestrator hands over to `collect_results.py` (RESULTS.md -> final release) and has a hard deadline so the release can never be skipped. Outcome: see POLISH.md in the final release.

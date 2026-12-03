@@ -65,6 +65,8 @@ def parse():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--p-distract", type=float, default=0.22)
     ap.add_argument("--no-export", action="store_true")
+    ap.add_argument("--hard-mult", type=float, default=1.0, help="scale hard-case aug probabilities (lowcon/motion/lowlight/lowres); polish phases use >1")
+    ap.add_argument("--lowcon-dark", type=float, default=0.4, help="share of low-contrast samples with a dark wall")
     return ap.parse_args()
 
 
@@ -188,7 +190,10 @@ def main():
 
     bank_tr = load_bank(os.path.join(a.data, "bg_train.npy"), device)
     bank_va = load_bank(os.path.join(a.data, "bg_val.npy"), device)
-    aug = AugConfig(p_distract=a.p_distract)
+    _d = AugConfig()
+    hm = a.hard_mult
+    aug = AugConfig(p_distract=a.p_distract, p_lowcon=min(0.5, _d.p_lowcon * hm), p_motion=min(0.4, _d.p_motion * hm),
+                    p_lowlight=min(0.4, _d.p_lowlight * hm), p_lowres=min(0.5, _d.p_lowres * hm), p_lowcon_dark=a.lowcon_dark)
 
     budget, step, elapsed0, stage = a.minutes * 60.0, 0, 0.0, "A"
     ck = os.path.join(a.out, "last.pt")

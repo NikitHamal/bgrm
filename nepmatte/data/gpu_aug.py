@@ -80,6 +80,7 @@ class AugConfig:
     p_lowcon: float = 0.07  # white-on-white / dark-on-dark studio wall, subject pulled towards the wall tone
     p_motion: float = 0.10  # hand-shake motion blur
     p_lowlight: float = 0.10  # dim exposure + strong sensor noise
+    p_lowcon_dark: float = 0.4  # share of low-contrast samples that use a DARK wall (rest: white wall)
     p_lowres: float = 0.12  # messaging-app style: tiny downscale + banding + 8x8 blockiness
 
 
@@ -197,7 +198,7 @@ class GPUCompositor:
 
         if train and cfg.p_lowcon > 0:
             lc = self.coin(b, cfg.p_lowcon).float()[:, None, None, None]
-            tone = (self.coin(b, 0.6).float() * 0.91 + 0.05)[:, None, None, None]
+            tone = (self.coin(b, 1.0 - cfg.p_lowcon_dark).float() * 0.91 + 0.05)[:, None, None, None]
             k = self.u(b, 0.25, 0.5, 1, 1, 1) * lc
             F_w = F_w * (1 - k) + tone * k
             bg = bg * (1 - lc) + tone.expand_as(bg) * lc
