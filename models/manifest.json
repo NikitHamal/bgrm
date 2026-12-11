@@ -1,0 +1,57 @@
+{
+ "updated": "2026-12-11T23:28:32Z",
+ "models": [
+  {
+   "id": "v2_s1",
+   "files": {
+    "fp32": "nepmatte_v2_s1_512x384.fp32.onnx",
+    "fp16": "nepmatte_v2_s1_512x384.fp16.onnx"
+   },
+   "sizes": {
+    "fp32": 5.5,
+    "fp16": 2.8
+   },
+   "mb": 5.5,
+   "hw": [
+    512,
+    384
+   ],
+   "status": "training",
+   "exported": "2026-12-11T23:28:17Z"
+  },
+  {
+   "id": "v2_s2",
+   "files": {
+    "fp32": "nepmatte_v2_s2_512x384.fp32.onnx",
+    "fp16": "nepmatte_v2_s2_512x384.fp16.onnx"
+   },
+   "sizes": {
+    "fp32": 28.6,
+    "fp16": 14.4
+   },
+   "mb": 28.6,
+   "hw": [
+    512,
+    384
+   ],
+   "status": "training",
+   "exported": "2026-12-11T23:28:18Z"
+  },
+  {
+   "id": "v2_l1",
+   "files": {
+    "fp16": "nepmatte_v2_l1_768x576.fp16.onnx"
+   },
+   "sizes": {
+    "fp16": 58.4
+   },
+   "mb": 58.4,
+   "hw": [
+    768,
+    576
+   ],
+   "status": "training",
+   "exported": "2026-12-11T23:28:23Z"
+  }
+ ]
+}
