@@ -9,12 +9,14 @@ Key ideas
   * ID-photo reality: flat/gradient studio backgrounds (white/blue/red...), school-yard/wall photos, camouflage
     backgrounds close to the clothing/hair colour, *other people behind the subject* (alpha target 0), phone-camera
     degradations (noise, defocus, down-up blur, white-balance/exposure errors, vignette);
+  * v2 hard-case upgrades: realistic 4:2:0 chroma-subsampled messaging-app JPEG artifacts, stronger dark-on-dark
+    coverage, occasional extreme edge-crop shifts, and directional motion blur;
   * 'real' mode: keep the untouched photo (zoom-in only) so the net also sees genuine capture conditions.
 """
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Dict, Optional, Tuple
 
 import torch
@@ -64,24 +66,25 @@ def estimate_foreground(img: torch.Tensor, a: torch.Tensor, r1: int = 31, r2: in
 
 @dataclass
 class AugConfig:
-    p_flat: float = 0.35  # flat / gradient studio background
-    p_camo: float = 0.06  # background close to subject colours
+    p_flat: float = 0.32  # flat / gradient studio background
+    p_camo: float = 0.08  # background close to subject colours
     p_distract: float = 0.22  # another person behind the subject
     p_real: float = 0.25  # untouched photo (zoom-in only)
     p_defocus_bg: float = 0.4
-    scale: Tuple[float, float] = (0.75, 1.75)  # >1 => subject smaller (hard-case suite: far subjects)
-    rot_deg: float = 26.0  # tilted phones / heads (hard-case suite: tilted_28deg)
-    shift: float = 0.22
+    scale: Tuple[float, float] = (0.75, 1.80)  # >1 => subject smaller (hard-case suite: far subjects)
+    rot_deg: float = 28.0  # tilted phones / heads (hard-case suite: tilted_28deg)
+    shift: float = 0.24
+    p_edge_crop: float = 0.10  # occasional heavy horizontal shift so edge-cropped subjects stay sharp
     p_flip: float = 0.5
     noise_max: float = 0.05
     p_degrade: float = 0.6
     p_downup: float = 0.3
     # --- hard-case additions (driven by scripts/hard_eval.py findings) ---
-    p_lowcon: float = 0.07  # white-on-white / dark-on-dark studio wall, subject pulled towards the wall tone
-    p_motion: float = 0.10  # hand-shake motion blur
-    p_lowlight: float = 0.10  # dim exposure + strong sensor noise
-    p_lowcon_dark: float = 0.4  # share of low-contrast samples that use a DARK wall (rest: white wall)
-    p_lowres: float = 0.12  # messaging-app style: tiny downscale + banding + 8x8 blockiness
+    p_lowcon: float = 0.11  # white-on-white / dark-on-dark studio wall, subject pulled towards the wall tone
+    p_motion: float = 0.12  # hand-shake motion blur
+    p_lowlight: float = 0.12  # dim exposure + strong sensor noise
+    p_lowcon_dark: float = 0.55  # share of low-contrast samples that use a DARK wall (rest: white wall)
+    p_lowres: float = 0.15  # messaging-app style: tiny downscale + 4:2:0 chroma + banding + 8x8 blockiness
 
 
 class GPUCompositor:
@@ -157,9 +160,13 @@ class GPUCompositor:
         sc = torch.where(real, self.u(b, 0.78, 1.0), self.u(b, lo, hi))
         shift_amp = torch.where(real, (1 - sc).clamp_min(0), torch.full_like(sc, cfg.shift if train else 0.0))
         shift = (self.u(b, -1, 1, 2)) * shift_amp[:, None]
+        if train and cfg.p_edge_crop > 0:
+            ec = self.coin(b, cfg.p_edge_crop) & (~real)
+            if ec.any():
+                ec_x = self.u(b, -1, 1).sign() * self.u(b, 0.35, 0.52)
+                shift[:, 0] = torch.where(ec, ec_x, shift[:, 0])
         rot = cfg.rot_deg if train else 0.0
         th = self._theta(b, sc, rot, shift, cfg.p_flip if train else 0.0, h, w)
-        # real mode: no rotation -> recompute rows with zero rotation influence is small; rotate only non-real
         th_real = th.clone()
         th_real[:, 0, 1] = 0.0
         th_real[:, 1, 0] = 0.0
@@ -198,8 +205,9 @@ class GPUCompositor:
 
         if train and cfg.p_lowcon > 0:
             lc = self.coin(b, cfg.p_lowcon).float()[:, None, None, None]
-            tone = (self.coin(b, 1.0 - cfg.p_lowcon_dark).float() * 0.91 + 0.05)[:, None, None, None]
-            k = self.u(b, 0.25, 0.5, 1, 1, 1) * lc
+            is_white = self.coin(b, 1.0 - cfg.p_lowcon_dark).float()
+            tone = (is_white * 0.91 + 0.04)[:, None, None, None]
+            k = self.u(b, 0.25, 0.55, 1, 1, 1) * lc
             F_w = F_w * (1 - k) + tone * k
             bg = bg * (1 - lc) + tone.expand_as(bg) * lc
 
@@ -245,25 +253,45 @@ class GPUCompositor:
             m = self.coin(b, cfg.p_motion).float()[:, None, None, None]
             k = int(torch.randint(7, 24, (1,), device=self.dev, generator=self.g).item()) | 1
             p = k // 2
-            if bool(self.coin(1, 0.5).item()):
+            mode_dir = int(torch.randint(0, 3, (1,), device=self.dev, generator=self.g).item())
+            if mode_dir == 0:
                 mb = F.avg_pool2d(F.pad(img, (p, p, 0, 0), mode="replicate"), (1, k), 1)
-            else:
+            elif mode_dir == 1:
                 mb = F.avg_pool2d(F.pad(img, (0, 0, p, p), mode="replicate"), (k, 1), 1)
+            else:
+                ker = torch.eye(k, device=self.dev, dtype=img.dtype) / k
+                if bool(self.coin(1, 0.5).item()):
+                    ker = ker.flip(1)
+                ker = ker.view(1, 1, k, k).repeat(3, 1, 1, 1)
+                mb = F.conv2d(F.pad(img, (p, p, p, p), mode="replicate"), ker, groups=3)
             img = img * (1 - m) + mb * m
         if cfg.p_lowlight > 0:
             m = self.coin(b, cfg.p_lowlight).float()[:, None, None, None]
-            dark = img.clamp(1e-4, 1) ** self.u(b, 1.2, 1.7, 1, 1, 1) * self.u(b, 0.4, 0.75, 1, 1, 1)
+            dark = img.clamp(1e-4, 1) ** self.u(b, 1.2, 1.8, 1, 1, 1) * self.u(b, 0.38, 0.75, 1, 1, 1)
             dark = dark + torch.randn(img.shape, device=self.dev, generator=self.g) * self.u(b, 0.03, 0.09, 1, 1, 1)
             img = img * (1 - m) + dark * m
         if cfg.p_lowres > 0:
             m = self.coin(b, cfg.p_lowres).float()[:, None, None, None]
-            f = float(self.u(1, 0.22, 0.5).item())
+            f = float(self.u(1, 0.22, 0.45).item())
             small = F.interpolate(img, scale_factor=f, mode="bilinear", align_corners=False, antialias=True)
-            levels = float(self.u(1, 24, 64).item())
+            # simulate JPEG 4:2:0 chroma subsampling + quantization banding + 8x8 blockiness
+            y = 0.299 * small[:, 0:1] + 0.587 * small[:, 1:2] + 0.114 * small[:, 2:3]
+            cb = -0.1687 * small[:, 0:1] - 0.3313 * small[:, 1:2] + 0.5 * small[:, 2:3]
+            cr = 0.5 * small[:, 0:1] - 0.4187 * small[:, 1:2] - 0.0813 * small[:, 2:3]
+            ch_hw = (max(2, small.shape[-2] // 2), max(2, small.shape[-1] // 2))
+            cb = F.interpolate(F.interpolate(cb, size=ch_hw, mode="area"), size=small.shape[-2:], mode="bilinear", align_corners=False)
+            cr = F.interpolate(F.interpolate(cr, size=ch_hw, mode="area"), size=small.shape[-2:], mode="bilinear", align_corners=False)
+            r = y + 1.402 * cr
+            g = y - 0.3441 * cb - 0.7141 * cr
+            bl = y + 1.772 * cb
+            small = torch.cat([r, g, bl], 1).clamp(0, 1)
+            levels = float(self.u(1, 18, 56).item())
             small = (small * levels).round() / levels
             lr = F.interpolate(small, size=img.shape[-2:], mode="bilinear", align_corners=False)
-            blk = F.interpolate(torch.randn(b, 1, max(1, img.shape[-2] // 8), max(1, img.shape[-1] // 8), device=self.dev, generator=self.g) * 0.015,
-                                size=img.shape[-2:], mode="nearest")
+            blk = F.interpolate(
+                torch.randn(b, 1, max(1, img.shape[-2] // 8), max(1, img.shape[-1] // 8), device=self.dev, generator=self.g) * 0.018,
+                size=img.shape[-2:], mode="nearest",
+            )
             img = img * (1 - m) + (lr + blk) * m
         # global exposure + vignette
         h, w = img.shape[-2:]

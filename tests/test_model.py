@@ -2,7 +2,7 @@ import pytest, torch
 from nepmatte.models.nepmatte import PRESETS, NepMatte, NepMatteConfig, count_params
 
 
-@pytest.mark.parametrize("name", ["nepmatte_s0", "nepmatte_s1", "nepmatte_l0"])
+@pytest.mark.parametrize("name", ["nepmatte_s0", "nepmatte_s1", "nepmatte_l0", "nepmatte_v2_s1", "nepmatte_v2_pro"])
 def test_forward_shapes_and_grad(name):
     cfg = NepMatteConfig.from_dict({**PRESETS[name].to_dict(), "pretrained": False})
     m = NepMatte(cfg).train()
@@ -18,13 +18,14 @@ def test_forward_shapes_and_grad(name):
 
 
 def test_param_budget_small_models():
-    for name, limit in (("nepmatte_s0", 3.0), ("nepmatte_s1", 6.5)):
+    for name, limit in (("nepmatte_s0", 3.0), ("nepmatte_s1", 6.5), ("nepmatte_v2_s1", 6.5)):
         cfg = NepMatteConfig.from_dict({**PRESETS[name].to_dict(), "pretrained": False})
         assert count_params(NepMatte(cfg)) < limit, name
 
 
-def test_refinement_heads_start_as_identity():
-    cfg = NepMatteConfig.from_dict({**PRESETS["nepmatte_s0"].to_dict(), "pretrained": False})
+@pytest.mark.parametrize("name", ["nepmatte_s0", "nepmatte_v2_s1"])
+def test_refinement_heads_start_as_identity(name):
+    cfg = NepMatteConfig.from_dict({**PRESETS[name].to_dict(), "pretrained": False})
     m = NepMatte(cfg).eval()
     o = m(torch.rand(1, 3, 64, 64) * 255, aux=True)
     up = o["l8"]

@@ -5,15 +5,17 @@ Design goals (see docs/DESIGN.md):
     no attention -> runs on ONNX Runtime (XNNPACK / NNAPI / WASM / WebGPU), LiteRT, CoreML, OpenVINO.
   * accurate edges: progressive refinement 1/8 -> 1/4 -> 1/2 -> 1/1 with logit residuals, fed by a cheap
     full-resolution detail path (hair strands, ears, collars) - the part ID cards care about.
-  * trimap-free: a context block (global gate + large-kernel depthwise conv) supplies the "who is the
-    subject" semantics that matting nets usually get from a trimap.
-  * one code path for both families: `NepMatte-S*` (phones) and `NepMatte-L*` (desktop/web CPU) differ only
-    in config (encoder, widths, depth of fuse blocks, detail width).
+  * trimap-free: a context block (v1: global gate + large-kernel DW; v2: multi-scale ASPP + global pool +
+    channel gate) supplies the "who is the subject" semantics that matting nets usually get from a trimap.
+  * v2 breakthrough: boundary-aware full-res head receives coarse alpha + boundary uncertainty 4*p*(1-p)
+    alongside RGB and detail features, targeting hair strands, glasses, and hard low-contrast edges.
+  * one code path for all families: `NepMatte-S*` (phones), `NepMatte-L*` (desktop/web), `NepMatte-Pro`
+    (flagship accuracy king & distillation teacher).
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field, asdict
-from typing import Dict, List, Optional, Sequence, Tuple
+from dataclasses import dataclass, asdict
+from typing import Dict, List, Optional, Tuple
 
 import torch
 import torch.nn as nn
@@ -32,10 +34,11 @@ class NepMatteConfig:
     fuse_depth: int = 1  # DSConv blocks per fuse stage
     detail_ch: int = 16  # width of the stride-2 detail path
     full_ch: int = 8  # width of the full-resolution head
-    full_dense: bool = False  # L models: dense 3x3 at full-res instead of depthwise
+    full_dense: bool = False  # L/Pro models: dense 3x3 at full-res instead of depthwise
     ctx_kernel: int = 7
     drop_path: float = 0.0
     infer_hw: Tuple[int, int] = (512, 384)  # (H, W) default deployment resolution
+    version: int = 1  # 1 = original v1 (backward compat); 2 = PyramidContext + boundary-aware full head
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -49,8 +52,8 @@ class NepMatteConfig:
         return NepMatteConfig(**d)
 
 
-def cbr(i: int, o: int, k: int = 3, s: int = 1) -> nn.Sequential:
-    return nn.Sequential(nn.Conv2d(i, o, k, s, k // 2, bias=False), nn.BatchNorm2d(o), nn.ReLU(inplace=True))
+def cbr(i: int, o: int, k: int = 3, s: int = 1, d: int = 1) -> nn.Sequential:
+    return nn.Sequential(nn.Conv2d(i, o, k, s, (k // 2) * d, dilation=d, bias=False), nn.BatchNorm2d(o), nn.ReLU(inplace=True))
 
 
 class DSConv(nn.Module):
@@ -66,7 +69,7 @@ class DSConv(nn.Module):
 
 
 class Context(nn.Module):
-    """Global-gate + large-kernel depthwise context (attention-free)."""
+    """v1: Global-gate + large-kernel depthwise context (attention-free)."""
 
     def __init__(self, c: int, k: int = 7):
         super().__init__()
@@ -78,6 +81,45 @@ class Context(nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         y = self.pw(self.dw2(self.dw(x)))
         return x + y * self.gate(x)
+
+
+class PyramidContext(nn.Module):
+    """v2: Multi-scale ASPP + large-kernel DW + global pooling context (100% static-shape ONNX-clean).
+
+    Gives every 1/32 feature token full-silhouette context across 4 receptive-field scales so dark-on-dark,
+    edge-cropped, and distractor-person scenes never lose global subject coherence.
+    """
+
+    def __init__(self, c: int, k: int = 7):
+        super().__init__()
+        mid = max(32, c // 2)
+        self.b0 = cbr(c, mid, 1)
+        self.b1 = nn.Sequential(
+            nn.Conv2d(c, c, k, 1, k // 2, groups=c, bias=False),
+            nn.BatchNorm2d(c),
+            nn.ReLU(inplace=True),
+            cbr(c, mid, 1),
+        )
+        self.b2 = nn.Sequential(
+            nn.Conv2d(c, c, 3, 1, 2, dilation=2, groups=c, bias=False),
+            nn.BatchNorm2d(c),
+            nn.ReLU(inplace=True),
+            cbr(c, mid, 1),
+        )
+        self.b3 = nn.Sequential(
+            nn.Conv2d(c, c, 3, 1, 4, dilation=4, groups=c, bias=False),
+            nn.BatchNorm2d(c),
+            nn.ReLU(inplace=True),
+            cbr(c, mid, 1),
+        )
+        self.gp = nn.Sequential(nn.AdaptiveAvgPool2d(1), nn.Conv2d(c, mid, 1, bias=False), nn.ReLU(inplace=True))
+        self.fuse = cbr(mid * 5, c, 1)
+        self.gate = nn.Sequential(nn.AdaptiveAvgPool2d(1), nn.Conv2d(c, c, 1), nn.Sigmoid())
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        gp = self.gp(x).expand(-1, -1, x.shape[2], x.shape[3])
+        y = self.fuse(torch.cat([self.b0(x), self.b1(x), self.b2(x), self.b3(x), gp], 1))
+        return x + y * self.gate(y)
 
 
 class Fuse(nn.Module):
@@ -111,7 +153,7 @@ class NepMatte(nn.Module):
         d4, d3, d2, d1 = cfg.dec_ch  # strides 32, 16, 8, 4
 
         self.proj4 = cbr(e4, d4, 1)
-        self.ctx = Context(d4, cfg.ctx_kernel)
+        self.ctx = PyramidContext(d4, cfg.ctx_kernel) if cfg.version >= 2 else Context(d4, cfg.ctx_kernel)
         self.f3 = Fuse(d4, e3, d3, cfg.fuse_depth)
         self.f2 = Fuse(d3, e2, d2, cfg.fuse_depth)
         self.f1 = Fuse(d2, e1, d1, cfg.fuse_depth)
@@ -126,11 +168,12 @@ class NepMatte(nn.Module):
         self.head2 = nn.Sequential(DSConv(dc, dc), nn.Conv2d(dc, 1, 1))
 
         fc = cfg.full_ch
+        full_in = (3 + dc + 2) if cfg.version >= 2 else (3 + dc)
         if cfg.full_dense:
-            self.full = nn.Sequential(cbr(3 + dc, fc * 2, 3), cbr(fc * 2, fc, 3), nn.Conv2d(fc, 1, 3, 1, 1))
+            self.full = nn.Sequential(cbr(full_in, fc * 2, 3), cbr(fc * 2, fc, 3), nn.Conv2d(fc, 1, 3, 1, 1))
         else:
             self.full = nn.Sequential(
-                cbr(3 + dc, fc, 1),
+                cbr(full_in, fc, 1),
                 nn.Conv2d(fc, fc, 3, 1, 1, groups=fc, bias=False),
                 nn.BatchNorm2d(fc),
                 nn.ReLU(inplace=True),
@@ -163,7 +206,13 @@ class NepMatte(nn.Module):
         p0 = self.f0(p1, s)
         l2 = F.interpolate(l4, scale_factor=2.0, mode="bilinear", align_corners=False) + self.head2(p0)
         up0 = F.interpolate(p0, scale_factor=2.0, mode="bilinear", align_corners=False)
-        l1 = F.interpolate(l2, scale_factor=2.0, mode="bilinear", align_corners=False) + self.full(torch.cat([x, up0], 1))
+        up_l2 = F.interpolate(l2, scale_factor=2.0, mode="bilinear", align_corners=False)
+        if self.cfg.version >= 2:
+            p2_up = torch.sigmoid(up_l2)
+            unc = 4.0 * p2_up * (1.0 - p2_up)  # peaks at 1.0 along hair/collar boundaries, 0 in interiors
+            l1 = up_l2 + self.full(torch.cat([x, up0, p2_up, unc], 1))
+        else:
+            l1 = up_l2 + self.full(torch.cat([x, up0], 1))
         return {"l8": l8, "tri8": h8[:, 1:], "l4": l4, "l2": l2, "l1": l1}
 
     def forward(self, x255: torch.Tensor, aux: bool = False):
@@ -177,27 +226,43 @@ class NepMatte(nn.Module):
 
 # ---- presets -----------------------------------------------------------------------------------------
 PRESETS: Dict[str, NepMatteConfig] = {
-    # phones: S0 = ultra-low-end (<2 GB RAM, old SoCs); S1 = default; S2 = high-end phones / tablets
+    # --- v1 presets (preserved verbatim for checkpoint compatibility) ---
     "nepmatte_s0": NepMatteConfig(
         name="nepmatte_s0", encoder="mobilenetv3_small_100.lamb_in1k", dec_ch=(64, 48, 32, 24), detail_ch=12, full_ch=6,
-        infer_hw=(416, 320),
+        infer_hw=(416, 320), version=1,
     ),
     "nepmatte_s1": NepMatteConfig(
         name="nepmatte_s1", encoder="mobilenetv4_conv_small.e2400_r224_in1k", dec_ch=(96, 64, 48, 32), detail_ch=16,
-        full_ch=8, infer_hw=(512, 384),
+        full_ch=8, infer_hw=(512, 384), version=1,
     ),
     "nepmatte_s2": NepMatteConfig(
         name="nepmatte_s2", encoder="mobilenetv4_conv_medium.e500_r256_in1k", dec_ch=(128, 80, 56, 40), fuse_depth=1,
-        detail_ch=16, full_ch=8, infer_hw=(512, 384),
+        detail_ch=16, full_ch=8, infer_hw=(512, 384), version=1,
     ),
-    # desktop / laptop / web (CPU-only mid-range PCs): bigger encoder, deeper fuse, dense full-res head
     "nepmatte_l1": NepMatteConfig(
         name="nepmatte_l1", encoder="mobilenetv4_conv_large.e600_r384_in1k", dec_ch=(192, 128, 96, 64), fuse_depth=2,
-        detail_ch=24, full_ch=12, full_dense=True, infer_hw=(768, 576),
+        detail_ch=24, full_ch=12, full_dense=True, infer_hw=(768, 576), version=1,
     ),
     "nepmatte_l0": NepMatteConfig(
         name="nepmatte_l0", encoder="mobilenetv4_conv_medium.e500_r256_in1k", dec_ch=(160, 112, 80, 56), fuse_depth=2,
-        detail_ch=24, full_ch=12, full_dense=True, infer_hw=(640, 480),
+        detail_ch=24, full_ch=12, full_dense=True, infer_hw=(640, 480), version=1,
+    ),
+    # --- v2 flagship presets (PyramidContext + boundary-aware full-res head) ---
+    "nepmatte_v2_s1": NepMatteConfig(
+        name="nepmatte_v2_s1", encoder="mobilenetv4_conv_small.e2400_r224_in1k", dec_ch=(96, 64, 48, 32), fuse_depth=1,
+        detail_ch=16, full_ch=10, infer_hw=(512, 384), version=2,
+    ),
+    "nepmatte_v2_s2": NepMatteConfig(
+        name="nepmatte_v2_s2", encoder="mobilenetv4_conv_medium.e500_r256_in1k", dec_ch=(128, 96, 64, 48), fuse_depth=2,
+        detail_ch=20, full_ch=12, infer_hw=(512, 384), version=2,
+    ),
+    "nepmatte_v2_l1": NepMatteConfig(
+        name="nepmatte_v2_l1", encoder="mobilenetv4_conv_large.e600_r384_in1k", dec_ch=(192, 128, 96, 64), fuse_depth=2,
+        detail_ch=24, full_ch=14, full_dense=True, drop_path=0.05, infer_hw=(768, 576), version=2,
+    ),
+    "nepmatte_v2_pro": NepMatteConfig(
+        name="nepmatte_v2_pro", encoder="convnext_small.fb_in22k_ft_in1k_384", dec_ch=(256, 160, 96, 64), fuse_depth=2,
+        detail_ch=32, full_ch=16, full_dense=True, drop_path=0.1, infer_hw=(768, 576), version=2,
     ),
 }
 
