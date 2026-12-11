@@ -1,4 +1,4 @@
-// NepMatte web demo - fully on-device (ONNX Runtime Web: WebGPU if available, else WASM/SIMD/threads).
+// NepMatte v2 web demo - fully on-device (ONNX Runtime Web: WebGPU if available, else WASM/SIMD/threads).
 // Mirrors nepmatte/infer.py: letterbox -> model -> crop -> upsample -> Blur-Fusion foreground -> flat colour -> optional ID crop.
 import * as ort from "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.webgpu.min.mjs";
 
@@ -8,13 +8,12 @@ ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardw
 const $ = (id) => document.getElementById(id);
 const MAX_SIDE = 1600; // process at most this many px on the long side (keeps Blur-Fusion fast on phones)
 
-// Static description of the family; availability + metrics come from models/manifest.json (written by scripts/build_site.py).
+// NepMatte v2 family; availability + metrics come from models/manifest.json.
 const FAMILY = [
-  { id: "s0", name: "NepMatte S0", fam: "S", target: "Ultra-low-end phones", params: 1.0, hw: [320, 416] },
-  { id: "s1", name: "NepMatte S1", fam: "S", target: "Default Android / low-end browsers", params: 1.4, hw: [384, 512] },
-  { id: "s2", name: "NepMatte S2", fam: "S", target: "Flagship phones & tablets", params: 7.4, hw: [384, 512] },
-  { id: "l0", name: "NepMatte L0", fam: "L", target: "Mid-range laptops (CPU-only)", params: 7.5, hw: [480, 640] },
-  { id: "l1", name: "NepMatte L1", fam: "L", target: "Desktops / best quality", params: 30.5, hw: [576, 768] },
+  { id: "v2_s1", name: "NepMatte v2 S1", fam: "S", target: "Ultra-fast · phones & low-end browsers", params: 1.5, hw: [512, 384] },
+  { id: "v2_s2", name: "NepMatte v2 S2", fam: "S", target: "Balanced · flagship phones & laptops", params: 7.8, hw: [512, 384] },
+  { id: "v2_l1", name: "NepMatte v2 L1", fam: "L", target: "High-res · laptops & desktops", params: 32.0, hw: [768, 576] },
+  { id: "v2_pro", name: "NepMatte v2 Pro", fam: "L", target: "Flagship · ConvNeXt-S studio quality", params: 52.5, hw: [768, 576] },
 ];
 let manifest = { models: [] };
 let fam = "S", cur = null, session = null, H = 512, W = 384, last = null, usingEP = "wasm";
@@ -24,10 +23,12 @@ function toast(t, ms = 3200) { const s = $("snack"); s.textContent = t; s.classL
 function status(t) { $("status").textContent = t; }
 
 function entry(id) { return manifest.models.find((m) => m.id === id); }
+function resolveUrl(u) { return /^https?:\/\//i.test(u) ? u : "models/" + u; }
 function fileFor(m) { // choose the artefact for the current backend
-  if (!m) return null;
-  if (hasWebGPU && m.files.fp16) return { url: "models/" + m.files.fp16, ep: ["webgpu", "wasm"], kind: "fp16" };
-  if (m.files.fp32) return { url: "models/" + m.files.fp32, ep: ["wasm"], kind: "fp32" };
+  if (!m || !m.files) return null;
+  if (hasWebGPU && m.files.fp16) return { url: resolveUrl(m.files.fp16), ep: ["webgpu", "wasm"], kind: "fp16" };
+  if (m.files.fp32) return { url: resolveUrl(m.files.fp32), ep: ["wasm"], kind: "fp32" };
+  if (m.files.fp16) return { url: resolveUrl(m.files.fp16), ep: ["wasm"], kind: "fp16" };
   return null;
 }
 
@@ -42,10 +43,11 @@ function renderModels() {
     const m = entry(f.id), file = fileFor(m);
     const b = document.createElement("button");
     b.className = "mcard" + (cur === f.id ? " sel" : ""); b.disabled = !file;
-    const state = !m ? "not trained yet" : !file ? "needs WebGPU" : m.status === "final" ? "final" : `training · step ${m.step ?? "?"}`;
-    b.innerHTML = `<div class="row"><span class="nm">${f.name}</span><span class="spacer"></span><span class="chip badge ${m && m.status === "final" ? "ok" : "warn"}">${state}</span></div>
+    const state = !m ? "not published" : !file ? "unavailable" : m.status === "final" ? "final" : `v2 preview · step ${m.step ?? "?"}`;
+    const mb = m && file ? (m.sizes?.[file.kind] ?? m.mb) : m?.mb;
+    b.innerHTML = `<div class="row"><span class="nm">${f.name}</span><span class="spacer"></span><span class="chip badge ${m ? "ok" : "warn"}">${state}</span></div>
       <div class="muted">${f.target}</div>
-      <div class="row muted"><span>${f.params}M params</span><span>·</span><span>${f.hw[1]}×${f.hw[0]}</span>${m ? `<span>·</span><span>${m.mb} MB</span>` : ""}</div>`;
+      <div class="row muted"><span>${f.params}M params</span><span>·</span><span>${f.hw[0]}×${f.hw[1]}</span>${mb ? `<span>·</span><span>${mb} MB (${file?.kind ?? "onnx"})</span>` : ""}</div>`;
     b.onclick = () => selectModel(f.id);
     box.appendChild(b);
   }
@@ -55,9 +57,10 @@ function renderTable() {
   const tb = document.querySelector("#mtable tbody"); tb.innerHTML = "";
   for (const f of FAMILY) {
     const m = entry(f.id);
-    tb.insertAdjacentHTML("beforeend", `<tr><td><b>${f.name}</b></td><td>${f.target}</td><td class="mono">${f.params} M</td><td class="mono">${f.hw[1]}×${f.hw[0]}</td>
-      <td class="mono">${m ? Object.entries(m.files).map(([k, v]) => `${k} ${m.sizes?.[k] ?? "?"} MB`).join(" · ") : "—"}</td>
-      <td>${m ? (m.status === "final" ? "final" : "training (live checkpoint)") : "queued"}</td><td class="mono">${m && m.mad != null ? m.mad.toFixed(2) + " ×10⁻³" : "—"}</td></tr>`);
+    const mad = m && (m.ood_mad ?? m.mad);
+    tb.insertAdjacentHTML("beforeend", `<tr><td><b>${f.name}</b></td><td>${f.target}</td><td class="mono">${f.params} M</td><td class="mono">${f.hw[0]}×${f.hw[1]}</td>
+      <td class="mono">${m ? Object.entries(m.files).map(([k]) => `${k} ${m.sizes?.[k] ?? "?"} MB`).join(" · ") : "—"}</td>
+      <td>${m ? (m.status === "final" ? "final" : "v2 preview") : "queued"}</td><td class="mono">${mad != null ? mad.toFixed(2) + " ×10⁻³" : "—"}</td></tr>`);
   }
 }
 
@@ -65,7 +68,7 @@ async function selectModel(id) {
   const m = entry(id), file = fileFor(m); if (!file) return;
   cur = id; renderModels(); session = null;
   const hw = FAMILY.find((x) => x.id === id).hw; H = m.hw ? m.hw[0] : hw[0]; W = m.hw ? m.hw[1] : hw[1];
-  $("mload").style.visibility = "visible"; status(`loading ${file.url} …`);
+  $("mload").style.visibility = "visible"; status(`loading ${FAMILY.find((x) => x.id === id).name} (${file.kind}) …`);
   const t0 = performance.now();
   try {
     session = await ort.InferenceSession.create(file.url, { executionProviders: file.ep, graphOptimizationLevel: "all" });
@@ -73,7 +76,7 @@ async function selectModel(id) {
   } catch (e) {
     console.warn(e);
     if (file.ep[0] === "webgpu" && m.files.fp32) { // fall back to CPU/WASM with fp32 if WebGPU init failed
-      session = await ort.InferenceSession.create("models/" + m.files.fp32, { executionProviders: ["wasm"] }); usingEP = "wasm";
+      session = await ort.InferenceSession.create(resolveUrl(m.files.fp32), { executionProviders: ["wasm"] }); usingEP = "wasm";
     } else { toast("Could not load model: " + (e.message || e)); $("mload").style.visibility = "hidden"; return; }
   }
   $("mload").style.visibility = "hidden";
@@ -180,7 +183,7 @@ function idCrop(canvas, alpha, color) {
 }
 
 const hex = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
-let original = null, resultCanvas = null;
+let resultCanvas = null;
 
 function showCompare(orig, res) {
   const stage = $("stage"); stage.innerHTML = "";
@@ -190,7 +193,6 @@ function showCompare(orig, res) {
   const top = document.createElement("div"); top.className = "top";
   const oc = document.createElement("canvas"); oc.width = res.width; oc.height = res.height;
   const og = oc.getContext("2d");
-  // original drawn with the same framing as the result (id-crop aware): when cropped, just show the cropped result vs. plain original scaled to fit
   og.drawImage(orig, 0, 0, orig.width, orig.height, 0, 0, res.width, res.height);
   top.appendChild(oc);
   const bar = document.createElement("div"); bar.className = "bar";
@@ -208,9 +210,8 @@ async function render() {
   const col = $("transparent").checked ? null : hex($("color").value);
   let c = composite(last, col);
   if ($("idcrop").checked) c = idCrop(c, last.alpha, col);
-  // when cropped the original panel is scaled to the cropped aspect so the slider still lines up
   const tmp = new OffscreenCanvas(c.width, c.height); const tg = tmp.getContext("2d");
-  if ($("idcrop").checked) { tg.drawImage(last.img, 0, 0, c.width, c.height); } else tg.drawImage(last.img, 0, 0, c.width, c.height);
+  tg.drawImage(last.img, 0, 0, c.width, c.height);
   showCompare(tmp, c);
   $("timing").textContent = `${last.ms.toFixed(0)} ms · model ${last.model_ms.toFixed(0)} ms`; $("timing").className = "chip badge ok";
   status(`${last.img.width}×${last.img.height} · ${FAMILY.find((x) => x.id === cur).name} on ${usingEP}`);
@@ -231,7 +232,7 @@ async function onFile(f) {
   const bmp = await createImageBitmap(f, { imageOrientation: "from-image" });
   if (!session) {
     const first = FAMILY.find((x) => entry(x.id) && fileFor(entry(x.id)) && x.fam === fam) || FAMILY.find((x) => entry(x.id) && fileFor(entry(x.id)));
-    if (!first) { toast("No model is published yet - training is in progress, check Live training."); return; }
+    if (!first) { toast("No model is published yet."); return; }
     pending = bmp; await selectModel(first.id); return;
   }
   await run(bmp);
@@ -265,8 +266,7 @@ $("idcrop").addEventListener("change", render);
 $("save").onclick = async () => {
   if (!resultCanvas) return;
   const blob = await resultCanvas.convertToBlob({ type: "image/png" });
-  const a = document.createElement("a"); a.download = "id-photo.png"; a.href = URL.createObjectURL(blob); a.click();
+  const a = document.createElement("a"); a.download = "nepmatte-cutout.png"; a.href = URL.createObjectURL(blob); a.click();
 };
 $("backend").textContent = "backend: " + (hasWebGPU ? "webgpu (available)" : "wasm");
 loadManifest().then(() => { const f = FAMILY.find((x) => entry(x.id) && fileFor(entry(x.id)) && x.fam === fam); if (f) selectModel(f.id); });
-setInterval(loadManifest, 10 * 60 * 1000);

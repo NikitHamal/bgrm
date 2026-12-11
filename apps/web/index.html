@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>NepMatte · on-device background removal for Nepali student ID photos</title>
-<meta name="description" content="NepMatte: tiny trimap-free portrait matting models that run fully in your browser. Photos never leave your device." />
+<title>NepMatte v2 · on-device background removal</title>
+<meta name="description" content="NepMatte v2: trimap-free portrait matting models that run fully in your browser. Photos never leave your device." />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
@@ -12,11 +12,11 @@
 </head>
 <body>
 <header class="appbar">
-  <div class="brand"><div class="logo">न</div><span>NepMatte <span class="sub muted" style="font-weight:400;font-size:.8rem">· bgrm</span></span></div>
+  <div class="brand"><div class="logo">न</div><span>NepMatte <span class="sub muted" style="font-weight:400;font-size:.8rem">v2 · bgrm</span></span></div>
   <div class="spacer"></div>
   <nav class="nav">
     <a class="active" href="index.html">Try it</a>
-    <a href="live.html">Live training</a>
+    <a href="https://huggingface.co/NikitHamal/nepmatte" target="_blank" rel="noopener">HuggingFace</a>
     <a href="https://github.com/NikitHamal/bgrm" target="_blank" rel="noopener">GitHub</a>
   </nav>
 </header>
@@ -24,16 +24,16 @@
 <main>
   <section class="hero">
     <span class="chip badge ok" style="width:fit-content"><span class="dot"></span>&nbsp;100% on-device · no upload</span>
-    <h1 class="display">Student ID photos,<br /><span class="accent">background gone</span> in a blink.</h1>
-    <p class="muted">NepMatte is a family of tiny, trimap-free portrait-matting networks built for Nepali school ID photos.
-      The <b>S</b> family targets low-end Android phones; the <b>L</b> family targets laptops and desktops, even CPU-only. Everything below runs in <i>your</i> browser.</p>
+    <h1 class="display">Portrait photos,<br /><span class="accent">background gone</span> in a blink.</h1>
+    <p class="muted">NepMatte v2 is a family of trimap-free portrait-matting networks built for clean hair, crisp edges, and real-world lighting.
+      The <b>S</b> family targets phones and instant browser matting; the <b>L</b> family (including flagship <b>v2 Pro</b>) targets desktops and studio-grade cutouts. Everything runs locally in <i>your</i> browser.</p>
   </section>
 
   <section class="grid" style="grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); align-items: start;">
     <div class="col">
       <div class="card elevated col">
         <div class="row"><h2 class="title">1 · Pick a model</h2><span class="spacer"></span><span id="backend" class="chip badge">backend: …</span></div>
-        <div class="seg" id="fam"><button data-f="S" class="sel">S · Phones</button><button data-f="L">L · Desktop</button></div>
+        <div class="seg" id="fam"><button data-f="S" class="sel">S · Phones</button><button data-f="L">L · Desktop &amp; Pro</button></div>
         <div class="grid g2" id="models" style="grid-template-columns: 1fr;"></div>
         <div id="mload" class="lp indet" style="visibility:hidden"><i></i></div>
       </div>
@@ -80,11 +80,11 @@
   </section>
 
   <section style="margin-top:36px" class="col">
-    <h2 class="headline">Model family</h2>
-    <div class="card outlined scroll"><table id="mtable"><thead><tr><th>Model</th><th>Target</th><th>Params</th><th>Input</th><th>File</th><th>Status</th><th>Held-out MAD</th></tr></thead><tbody></tbody></table></div>
+    <h2 class="headline">NepMatte v2 model family</h2>
+    <div class="card outlined scroll"><table id="mtable"><thead><tr><th>Model</th><th>Target</th><th>Params</th><th>Input</th><th>Weights</th><th>Status</th><th>OOD MAD</th></tr></thead><tbody></tbody></table></div>
   </section>
 
-  <div class="footer">Made in Nepal 🇳🇵 · <a href="https://github.com/NikitHamal/bgrm" target="_blank" rel="noopener">source &amp; research</a> · <a href="live.html">watch it train live</a></div>
+  <div class="footer">Made in Nepal 🇳🇵 · <a href="https://github.com/NikitHamal/bgrm" target="_blank" rel="noopener">source &amp; research</a> · <a href="https://huggingface.co/NikitHamal/nepmatte" target="_blank" rel="noopener">weights on HuggingFace</a></div>
 </main>
 <div id="snack"></div>
 <script type="module" src="main.js"></script>
