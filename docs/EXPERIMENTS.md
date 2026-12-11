@@ -97,13 +97,13 @@ phase-2 trainers saturate the 96 GB. So after they finish, `scripts/polish_p3.py
 orchestrator hands over to `collect_results.py` (RESULTS.md -> final release) and has a hard deadline so the release can never be skipped. Outcome: see POLISH.md in the final release.
 
 <!-- E9_LIVE_START -->
-## E9 - NepMatte v2 Breakthrough (live auto-updated 2026-12-11T23:28:10Z)
+## E9 - NepMatte v2 Breakthrough (live auto-updated 2026-12-11T23:29:50Z)
 Architecture: `PyramidContext` (multi-scale ASPP + global pool) + boundary-aware full-res refinement head + soft-BCE/Dice/boundary-weighted gradient losses + JPEG 4:2:0/dark-on-dark/edge-crop aug + merged **AISegment + P3M-10K** (44,292 train / 20,503 hi-res).
 
 | run | eval step | elapsed | val_comp MAD | val_comp unk | val_real MAD | OOD MAD (vs v1) | OOD unk | OOD IoU |
 |---|---|---|---|---|---|---|---|---|
-| `nepmatte_v2_l1_p1` | 3500 | 58.98 m | 9.86 | 36.8 | 11.11 | **13.36** (-25.9% vs v1) | 53.3 | **0.9788** |
-| `nepmatte_v2_pro_p1` | 3352 | 58.91 m | 3.68 | 19.7 | 8.00 | **10.11** (-43.9% vs v1) | 50.6 | **0.9859** |
-| `nepmatte_v2_s1_p1` | 3328 | 58.99 m | 10.25 | 41.5 | 10.99 | **16.84** (-15.6% vs v1) | 61.4 | **0.9713** |
-| `nepmatte_v2_s2_p1` | 3314 | 58.66 m | 8.15 | 33.5 | 10.12 | **11.97** (-24.9% vs v1) | 52.2 | **0.9797** |
+| `nepmatte_v2_l1_p1` | 5277 | 60.76 m | 6.96 | 30.6 | 8.62 | **13.30** (-26.2% vs v1) | 60.4 | **0.9773** |
+| `nepmatte_v2_pro_p1` | 5027 | 60.86 m | 3.96 | 21.4 | 7.59 | **11.23** (-37.7% vs v1) | 56.6 | **0.9843** |
+| `nepmatte_v2_s1_p1` | 5024 | 60.16 m | 15.28 | 45.4 | 14.78 | **18.67** (-6.4% vs v1) | 68.5 | **0.9681** |
+| `nepmatte_v2_s2_p1` | 5009 | 60.44 m | 6.55 | 30.0 | 8.70 | **11.55** (-27.6% vs v1) | 55.3 | **0.9821** |
 <!-- E9_LIVE_END -->
