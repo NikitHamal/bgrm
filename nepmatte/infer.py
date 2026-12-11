@@ -86,10 +86,14 @@ class Matter:
         """rgb uint8 HxWx3 -> alpha float32 HxW (0..1) at the source resolution."""
         H, W = rgb.shape[:2]
         a = cv2.resize(self.alpha_lowres(rgb), (W, H), interpolation=cv2.INTER_CUBIC).clip(0, 1)
-        if self.refine:  # snap soft edges to real image edges at full resolution (cheap, no extra network)
+        if self.refine:  # snap soft edges to real image edges ONLY inside the transition band (preserves dark-on-dark interiors)
             g = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY).astype(np.float32) / 255.0
             r = max(2, int(round(min(H, W) / 160)))
-            a = guided_filter(g, a, r, 1e-4).clip(0, 1)
+            gf = guided_filter(g, a, r, 1e-4).clip(0, 1)
+            band = ((a > 0.015) & (a < 0.985)).astype(np.float32)
+            k = 2 * r + 1
+            band = cv2.boxFilter(cv2.dilate(band, np.ones((k, k), np.uint8)), -1, (k, k), normalize=True)
+            a = (band * gf + (1.0 - band) * a).clip(0, 1)
         return a.astype(np.float32)
 
     @staticmethod

@@ -12,7 +12,6 @@ import io
 import json
 import os
 import sys
-from pathlib import Path
 
 import cv2
 import numpy as np
@@ -36,8 +35,30 @@ def _decode_pil(x) -> np.ndarray:
     return np.asarray(x)
 
 
+def _decode_alpha(val) -> np.ndarray | None:
+    """Decode single mask or list of per-instance masks (e.g. HIM-2K) into a 2D uint8 alpha."""
+    if isinstance(val, (list, tuple)):
+        if not val:
+            return None
+        merged = None
+        for item in val:
+            a = _decode_alpha(item)
+            if a is None:
+                continue
+            merged = a if merged is None else np.maximum(merged, a)
+        return merged
+    arr = _decode_pil(val)
+    if arr.ndim == 3:
+        arr = arr[..., 3] if arr.shape[-1] == 4 else arr[..., 0]
+    if arr.ndim != 2:
+        return None
+    if arr.dtype == np.uint16:
+        return (arr // 257).astype(np.uint8)
+    return arr.astype(np.uint8)
+
+
 def _extract_rgb_alpha(row: dict):
-    """Handle common HF matting dataset schemas: (image, mask/matte/alpha) or single RGBA image."""
+    """Handle common HF matting dataset schemas: (image, mask/matte/alpha), list of instance masks, or RGBA."""
     img = None
     alpha = None
     for k in ("image", "img", "rgb", "original_image"):
@@ -46,25 +67,19 @@ def _extract_rgb_alpha(row: dict):
             break
     for k in ("mask", "matte", "alpha", "label", "segmentation", "gt"):
         if k in row and row[k] is not None:
-            alpha = _decode_pil(row[k])
+            alpha = _decode_alpha(row[k])
             break
     if img is None:
         return None
     if img.ndim == 2:
         img = np.stack([img, img, img], -1)
     if alpha is None and img.shape[-1] == 4:
-        alpha = img[..., 3]
+        alpha = img[..., 3].astype(np.uint8)
         img = img[..., :3]
     elif img.shape[-1] == 4:
         img = img[..., :3]
-    if alpha is None:
+    if alpha is None or alpha.ndim != 2:
         return None
-    if alpha.ndim == 3:
-        alpha = alpha[..., 3] if alpha.shape[-1] == 4 else alpha[..., 0]
-    if alpha.dtype == np.uint16:
-        alpha = (alpha // 257).astype(np.uint8)
-    else:
-        alpha = alpha.astype(np.uint8)
     if alpha.shape[:2] != img.shape[:2]:
         alpha = cv2.resize(alpha, (img.shape[1], img.shape[0]), interpolation=cv2.INTER_AREA)
     cov = (alpha > 127).mean()
@@ -82,7 +97,6 @@ def load_hf_dataset_pairs(repo_id: str, tag: str, cache_dir: str, token: str, ma
     print(f"[{tag}] splits: {[(s, len(ds[s])) for s in splits]}", flush=True)
     items = []
     for sp in splits:
-        # Hold out P3M validation split from training!
         if "val" in sp.lower() or "test" in sp.lower():
             continue
         sub = ds[sp]
@@ -106,7 +120,6 @@ def append_to_store(prefix: str, extra_items, hw, src_weight: float):
     new_n = old_n + len(extra_items)
     tmp_prefix = prefix + "_merged"
     mm = create_store(tmp_prefix, new_n, hw[0], hw[1])
-    # copy existing in chunks
     chunk = 512
     for s in range(0, old_n, chunk):
         e = min(old_n, s + chunk)
@@ -138,12 +151,11 @@ def main():
     ap.add_argument("--cache", default="/data/raw_extra")
     ap.add_argument("--token-file", default="/tmp/hf_token")
     ap.add_argument("--p3m-weight", type=float, default=2.5, help="sampling weight boost for P3M-10K vs AISegment")
-    ap.add_argument("--him-weight", type=float, default=2.5, help="sampling weight boost for HIM-2K vs AISegment")
+    ap.add_argument("--him-weight", type=float, default=2.0, help="sampling weight boost for HIM-2K vs AISegment")
     a = ap.parse_args()
     tok = open(a.token_file).read().strip() if os.path.exists(a.token_file) else os.environ.get("HF_TOKEN", "")
     os.makedirs(a.cache, exist_ok=True)
 
-    # Guard against double-merging
     tr_meta = json.load(open(os.path.join(a.stores, "train.json")))
     existing_sources = set(tr_meta.get("sources", []))
 
