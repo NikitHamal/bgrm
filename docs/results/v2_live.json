@@ -1,0 +1,133 @@
+{
+  "updated_utc": "2026-12-11T23:28:10Z",
+  "gpu": {
+    "util": 100.0,
+    "mem_used_gb": 73.2,
+    "mem_total_gb": 95.6,
+    "temp_c": 46.0,
+    "power_w": 291.59,
+    "power_cap_w": 600.0
+  },
+  "runs": [
+    {
+      "name": "nepmatte_v2_l1_p1",
+      "status": "training",
+      "step": 5150,
+      "min": 58.98,
+      "total_loss": 0.29911,
+      "l1": 0.09837,
+      "dice": 0.03049,
+      "img_s": 47.5,
+      "evals": [
+        {
+          "val_comp/mad": 14.3548,
+          "val_comp/unk_mad": 49.4534,
+          "val_real/mad": 15.2684,
+          "ood_real/mad": 18.9082,
+          "ood_real/unk_mad": 65.7016,
+          "ood_real/iou": 0.9713,
+          "step": 1723
+        },
+        {
+          "val_comp/mad": 9.8586,
+          "val_comp/unk_mad": 36.8099,
+          "val_real/mad": 11.1145,
+          "ood_real/mad": 13.3562,
+          "ood_real/unk_mad": 53.3025,
+          "ood_real/iou": 0.9788,
+          "step": 3500
+        }
+      ]
+    },
+    {
+      "name": "nepmatte_v2_pro_p1",
+      "status": "training",
+      "step": 4900,
+      "min": 58.91,
+      "total_loss": 0.15592,
+      "l1": 0.04857,
+      "dice": 0.01417,
+      "img_s": 33.3,
+      "evals": [
+        {
+          "val_comp/mad": 4.3853,
+          "val_comp/unk_mad": 21.7326,
+          "val_real/mad": 9.1045,
+          "ood_real/mad": 11.2772,
+          "ood_real/unk_mad": 48.5308,
+          "ood_real/iou": 0.9843,
+          "step": 1657
+        },
+        {
+          "val_comp/mad": 3.6809,
+          "val_comp/unk_mad": 19.7174,
+          "val_real/mad": 7.9986,
+          "ood_real/mad": 10.1103,
+          "ood_real/unk_mad": 50.6465,
+          "ood_real/iou": 0.9859,
+          "step": 3352
+        }
+      ]
+    },
+    {
+      "name": "nepmatte_v2_s1_p1",
+      "status": "training",
+      "step": 4900,
+      "min": 58.99,
+      "total_loss": 0.26027,
+      "l1": 0.07928,
+      "dice": 0.02392,
+      "img_s": 89.8,
+      "evals": [
+        {
+          "val_comp/mad": 11.0179,
+          "val_comp/unk_mad": 45.5429,
+          "val_real/mad": 13.4922,
+          "ood_real/mad": 15.0019,
+          "ood_real/unk_mad": 61.9554,
+          "ood_real/iou": 0.9761,
+          "step": 1631
+        },
+        {
+          "val_comp/mad": 10.2473,
+          "val_comp/unk_mad": 41.5292,
+          "val_real/mad": 10.9871,
+          "ood_real/mad": 16.8442,
+          "ood_real/unk_mad": 61.4203,
+          "ood_real/iou": 0.9713,
+          "step": 3328
+        }
+      ]
+    },
+    {
+      "name": "nepmatte_v2_s2_p1",
+      "status": "training",
+      "step": 4850,
+      "min": 58.66,
+      "total_loss": 0.25461,
+      "l1": 0.08354,
+      "dice": 0.02939,
+      "img_s": 67.8,
+      "evals": [
+        {
+          "val_comp/mad": 9.9318,
+          "val_comp/unk_mad": 39.7064,
+          "val_real/mad": 10.9679,
+          "ood_real/mad": 12.772,
+          "ood_real/unk_mad": 53.0817,
+          "ood_real/iou": 0.9809,
+          "step": 1614
+        },
+        {
+          "val_comp/mad": 8.1541,
+          "val_comp/unk_mad": 33.5072,
+          "val_real/mad": 10.124,
+          "ood_real/mad": 11.97,
+          "ood_real/unk_mad": 52.2447,
+          "ood_real/iou": 0.9797,
+          "step": 3314
+        }
+      ]
+    }
+  ]
+}
