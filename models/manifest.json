@@ -1,19 +1,19 @@
 {
-  "updated_utc": "2026-12-11T23:42:00Z",
-  "release": "v2-preview",
+  "updated_utc": "2026-12-12T11:24:10Z",
+  "release": "v2-p2",
   "models": [
     {
       "id": "v2_s1",
       "name": "NepMatte v2 S1",
-      "status": "preview",
-      "step": 6200,
+      "status": "p2-kd",
+      "step": 2697,
       "hw": [
         512,
         384
       ],
-      "mad": 15.28,
-      "ood_mad": 18.67,
-      "ood_iou": 0.9681,
+      "mad": 0.0,
+      "ood_mad": 0.0,
+      "ood_iou": 0.0,
       "mb": 2.9,
       "sizes": {
         "fp16": 2.9,
@@ -27,15 +27,15 @@
     {
       "id": "v2_s2",
       "name": "NepMatte v2 S2",
-      "status": "preview",
-      "step": 5800,
+      "status": "p2-kd",
+      "step": 2934,
       "hw": [
         512,
         384
       ],
-      "mad": 6.55,
-      "ood_mad": 11.55,
-      "ood_iou": 0.9821,
+      "mad": 0.0,
+      "ood_mad": 0.0,
+      "ood_iou": 0.0,
       "mb": 15.1,
       "sizes": {
         "fp16": 15.1,
@@ -49,15 +49,15 @@
     {
       "id": "v2_l1",
       "name": "NepMatte v2 L1",
-      "status": "preview",
-      "step": 5300,
+      "status": "p2-kd",
+      "step": 2696,
       "hw": [
         768,
         576
       ],
-      "mad": 6.96,
-      "ood_mad": 13.3,
-      "ood_iou": 0.9773,
+      "mad": 0.0,
+      "ood_mad": 0.0,
+      "ood_iou": 0.0,
       "mb": 61.3,
       "sizes": {
         "fp16": 61.3,
@@ -65,29 +65,29 @@
       },
       "files": {
         "fp16": "nepmatte_v2_l1_768x576.fp16.onnx",
-        "fp32": "https://huggingface.co/NikitHamal/nepmatte/resolve/main/v2-preview/nepmatte_v2_l1_768x576.fp32.onnx"
+        "fp32": "https://huggingface.co/NikitHamal/nepmatte/resolve/main/v2-p2/nepmatte_v2_l1_768x576.fp32.onnx"
       }
     },
     {
       "id": "v2_pro",
       "name": "NepMatte v2 Pro",
-      "status": "preview",
-      "step": 5050,
+      "status": "p2-kd",
+      "step": 3538,
       "hw": [
         768,
         576
       ],
-      "mad": 3.96,
-      "ood_mad": 11.23,
-      "ood_iou": 0.9843,
+      "mad": 0.0,
+      "ood_mad": 0.0,
+      "ood_iou": 0.0,
       "mb": 100.9,
       "sizes": {
         "fp16": 100.9,
         "fp32": 201.5
       },
       "files": {
-        "fp16": "https://huggingface.co/NikitHamal/nepmatte/resolve/main/v2-preview/nepmatte_v2_pro_768x576.fp16.onnx",
-        "fp32": "https://huggingface.co/NikitHamal/nepmatte/resolve/main/v2-preview/nepmatte_v2_pro_768x576.fp32.onnx"
+        "fp16": "https://huggingface.co/NikitHamal/nepmatte/resolve/main/v2-p2/nepmatte_v2_pro_768x576.fp16.onnx",
+        "fp32": "https://huggingface.co/NikitHamal/nepmatte/resolve/main/v2-p2/nepmatte_v2_pro_768x576.fp32.onnx"
       }
     }
   ]
