@@ -87,6 +87,62 @@ class AugConfig:
     p_lowres: float = 0.15  # messaging-app style: tiny downscale + 4:2:0 chroma + banding + 8x8 blockiness
 
 
+
+# Standard JPEG 8x8 luminance & chrominance quantization tables + orthonormal DCT-II matrix
+_JPEG_QY = torch.tensor([
+    [16,11,10,16,24,40,51,61],[12,12,14,19,26,58,60,55],
+    [14,13,16,24,40,57,69,56],[14,17,22,29,51,87,80,62],
+    [18,22,37,56,68,109,103,77],[24,35,55,64,81,104,113,92],
+    [49,64,78,87,103,121,120,101],[72,92,95,98,112,100,103,99],
+], dtype=torch.float32)
+_JPEG_QC = torch.tensor([
+    [17,18,24,47,99,99,99,99],[18,21,26,66,99,99,99,99],
+    [24,26,56,99,99,99,99,99],[47,66,99,99,99,99,99,99],
+    [99,99,99,99,99,99,99,99],[99,99,99,99,99,99,99,99],
+    [99,99,99,99,99,99,99,99],[99,99,99,99,99,99,99,99],
+], dtype=torch.float32)
+_u = torch.arange(8, dtype=torch.float32)
+_DCT8 = torch.cos((2.0 * _u[None, :] + 1.0) * _u[:, None] * (math.pi / 16.0)) * 0.5
+_DCT8[0, :] *= 1.0 / math.sqrt(2.0)
+
+
+def _dct_jpeg_8x8(rgb01: torch.Tensor, quality: float) -> torch.Tensor:
+    """Fast GPU-batched 8x8 DCT JPEG simulator (YCbCr 4:2:0 + standard Q-table quantization)."""
+    dev, dt = rgb01.device, rgb01.dtype
+    b, _, h, w = rgb01.shape
+    ph = (8 - h % 8) % 8
+    pw = (8 - w % 8) % 8
+    x = F.pad(rgb01.float(), (0, pw, 0, ph), mode="replicate") * 255.0
+    hp, wp = x.shape[-2:]
+    y = 0.299 * x[:, 0:1] + 0.587 * x[:, 1:2] + 0.114 * x[:, 2:3] - 128.0
+    cb = -0.168736 * x[:, 0:1] - 0.331264 * x[:, 1:2] + 0.5 * x[:, 2:3]
+    cr = 0.5 * x[:, 0:1] - 0.418688 * x[:, 1:2] - 0.081312 * x[:, 2:3]
+    # 4:2:0 chroma subsampling
+    ch_hw = (max(8, (hp // 16) * 8), max(8, (wp // 16) * 8))
+    cb = F.interpolate(F.interpolate(cb, size=ch_hw, mode="area"), size=(hp, wp), mode="bilinear", align_corners=False)
+    cr = F.interpolate(F.interpolate(cr, size=ch_hw, mode="area"), size=(hp, wp), mode="bilinear", align_corners=False)
+    scale = (5000.0 / max(quality, 1.0)) if quality < 50.0 else (200.0 - 2.0 * min(quality, 99.0))
+    qy = ((_JPEG_QY.to(dev) * scale + 50.0) / 100.0).clamp(1.0, 255.0)
+    qc = ((_JPEG_QC.to(dev) * scale + 50.0) / 100.0).clamp(1.0, 255.0)
+    dct = _DCT8.to(dev)
+
+    def _qplane(pl: torch.Tensor, qmat: torch.Tensor) -> torch.Tensor:
+        blocks = pl.view(b, hp // 8, 8, wp // 8, 8).permute(0, 1, 3, 2, 4)
+        coeff = torch.matmul(torch.matmul(dct, blocks), dct.t())
+        qcoeff = torch.round(coeff / qmat) * qmat
+        rec = torch.matmul(torch.matmul(dct.t(), qcoeff), dct)
+        return rec.permute(0, 1, 3, 2, 4).reshape(b, 1, hp, wp)
+
+    yq = _qplane(y, qy) + 128.0
+    cbq = _qplane(cb, qc)
+    crq = _qplane(cr, qc)
+    r = yq + 1.402 * crq
+    g = yq - 0.344136 * cbq - 0.714136 * crq
+    bl = yq + 1.772 * cbq
+    out = torch.cat([r, g, bl], 1)[:, :, :h, :w].clamp(0.0, 255.0) / 255.0
+    return out.to(dt)
+
+
 class GPUCompositor:
     def __init__(self, bank_u8: torch.Tensor, out_hw: Tuple[int, int], cfg: Optional[AugConfig] = None, seed: int = 0):
         self.bank = bank_u8  # [Nb,3,Hb,Wb] uint8 on device
@@ -272,27 +328,12 @@ class GPUCompositor:
             img = img * (1 - m) + dark * m
         if cfg.p_lowres > 0:
             m = self.coin(b, cfg.p_lowres).float()[:, None, None, None]
-            f = float(self.u(1, 0.22, 0.45).item())
+            f = float(self.u(1, 0.20, 0.45).item())
             small = F.interpolate(img, scale_factor=f, mode="bilinear", align_corners=False, antialias=True)
-            # simulate JPEG 4:2:0 chroma subsampling + quantization banding + 8x8 blockiness
-            y = 0.299 * small[:, 0:1] + 0.587 * small[:, 1:2] + 0.114 * small[:, 2:3]
-            cb = -0.1687 * small[:, 0:1] - 0.3313 * small[:, 1:2] + 0.5 * small[:, 2:3]
-            cr = 0.5 * small[:, 0:1] - 0.4187 * small[:, 1:2] - 0.0813 * small[:, 2:3]
-            ch_hw = (max(2, small.shape[-2] // 2), max(2, small.shape[-1] // 2))
-            cb = F.interpolate(F.interpolate(cb, size=ch_hw, mode="area"), size=small.shape[-2:], mode="bilinear", align_corners=False)
-            cr = F.interpolate(F.interpolate(cr, size=ch_hw, mode="area"), size=small.shape[-2:], mode="bilinear", align_corners=False)
-            r = y + 1.402 * cr
-            g = y - 0.3441 * cb - 0.7141 * cr
-            bl = y + 1.772 * cb
-            small = torch.cat([r, g, bl], 1).clamp(0, 1)
-            levels = float(self.u(1, 18, 56).item())
-            small = (small * levels).round() / levels
+            q = float(self.u(1, 14.0, 52.0).item())
+            small = _dct_jpeg_8x8(small, quality=q)
             lr = F.interpolate(small, size=img.shape[-2:], mode="bilinear", align_corners=False)
-            blk = F.interpolate(
-                torch.randn(b, 1, max(1, img.shape[-2] // 8), max(1, img.shape[-1] // 8), device=self.dev, generator=self.g) * 0.018,
-                size=img.shape[-2:], mode="nearest",
-            )
-            img = img * (1 - m) + (lr + blk) * m
+            img = img * (1 - m) + lr * m
         # global exposure + vignette
         h, w = img.shape[-2:]
         yy, xx = torch.meshgrid(torch.linspace(-1, 1, h, device=self.dev), torch.linspace(-1, 1, w, device=self.dev), indexing="ij")

@@ -264,6 +264,11 @@ PRESETS: Dict[str, NepMatteConfig] = {
         name="nepmatte_v2_pro", encoder="convnext_small.fb_in22k_ft_in1k_384", dec_ch=(256, 160, 96, 64), fuse_depth=2,
         detail_ch=32, full_ch=16, full_dense=True, drop_path=0.1, infer_hw=(768, 576), version=2,
     ),
+    # --- v3 ultra flagship preset (ConvNeXt-Base IN22k->IN1k 384, wider decoder & detail stem) ---
+    "nepmatte_v3_ultra": NepMatteConfig(
+        name="nepmatte_v3_ultra", encoder="convnext_base.fb_in22k_ft_in1k_384", dec_ch=(320, 192, 128, 80), fuse_depth=2,
+        detail_ch=40, full_ch=20, full_dense=True, drop_path=0.15, infer_hw=(768, 576), version=2,
+    ),
 }
 
 

@@ -96,7 +96,7 @@ def atomic_save(obj, path):
     os.replace(tmp, path)
 
 
-def upload_async(repo: Optional[str], paths):
+def upload_async(repo: Optional[str], paths, prefix: str = ""):
     if not repo:
         return
 
@@ -106,9 +106,10 @@ def upload_async(repo: Optional[str], paths):
 
             tok = open("/tmp/hf_token").read().strip()
             api = HfApi(token=tok)
-            api.create_repo(repo, repo_type="model", private=True, exist_ok=True)
+            api.create_repo(repo, repo_type="model", private=False, exist_ok=True)
             for p in paths:
-                api.upload_file(path_or_fileobj=p, path_in_repo=os.path.basename(p), repo_id=repo, repo_type="model")
+                rel = f"{prefix}/{os.path.basename(p)}" if prefix else os.path.basename(p)
+                api.upload_file(path_or_fileobj=p, path_in_repo=rel, repo_id=repo, repo_type="model")
         except Exception as e:  # never kill training because of the network
             print("[upload] failed:", e, flush=True)
 
@@ -232,7 +233,7 @@ def main():
               "elapsed": elapsed(), "cfg": cfg.to_dict()}
         atomic_save(st, ck)
         atomic_save({"cfg": cfg.to_dict(), "model": ema.m.state_dict(), "step": step}, os.path.join(a.out, "ema.pt"))
-        upload_async(a.hf_repo, [os.path.join(a.out, "ema.pt")])
+        upload_async(a.hf_repo, [os.path.join(a.out, "ema.pt")], prefix=f"checkpoints/{os.path.basename(os.path.normpath(a.out))}")
 
     while not STOP["flag"]:
         el = elapsed()
@@ -296,7 +297,7 @@ def main():
     print("FINAL_EVAL", json.dumps({k: round(v, 4) for k, v in m.items()}), flush=True)
     json.dump({"step": step, "minutes": elapsed() / 60, "metrics": m, "params_m": count_params(model), "preset": a.preset},
               open(os.path.join(a.out, "final_metrics.json"), "w"), indent=2)
-    upload_async(a.hf_repo, [os.path.join(a.out, "final_metrics.json"), os.path.join(a.out, "ema.pt")])
+    upload_async(a.hf_repo, [os.path.join(a.out, "final_metrics.json"), os.path.join(a.out, "ema.pt")], prefix=f"checkpoints/{os.path.basename(os.path.normpath(a.out))}")
     if not a.no_export and not STOP["flag"]:
         from .export import export_all
 
