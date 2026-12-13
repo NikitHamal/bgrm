@@ -10,10 +10,10 @@ const MAX_SIDE = 1600; // process at most this many px on the long side (keeps B
 
 // NepMatte v2 family; availability + metrics come from models/manifest.json.
 const FAMILY = [
-  { id: "v2_s1", name: "NepMatte v2 S1", fam: "S", target: "Ultra-fast · phones & low-end browsers", params: 1.5, hw: [512, 384] },
-  { id: "v2_s2", name: "NepMatte v2 S2", fam: "S", target: "Balanced · flagship phones & laptops", params: 7.8, hw: [512, 384] },
-  { id: "v2_l1", name: "NepMatte v2 L1", fam: "L", target: "High-res · laptops & desktops", params: 32.0, hw: [768, 576] },
-  { id: "v2_pro", name: "NepMatte v2 Pro", fam: "L", target: "Flagship · ConvNeXt-S studio quality", params: 52.5, hw: [768, 576] },
+  { id: "v3_s1", name: "NepMatte v3 S1", fam: "S", target: "Ultra-fast · phones & compressed photos", params: 1.5, hw: [512, 384] },
+  { id: "v3_s2", name: "NepMatte v3 S2", fam: "S", target: "Balanced · flagship phones & laptops", params: 7.5, hw: [512, 384] },
+  { id: "v2_l1", name: "NepMatte v2 L1", fam: "L", target: "High-res · laptops & desktops", params: 30.7, hw: [768, 576] },
+  { id: "v3_pro", name: "NepMatte v3 Pro", fam: "L", target: "Flagship · ConvNeXt-S studio + low-res", params: 50.3, hw: [768, 576] },
 ];
 let manifest = { models: [] };
 let fam = "S", cur = null, session = null, H = 512, W = 384, last = null, usingEP = "wasm";

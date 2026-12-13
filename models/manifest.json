@@ -1,55 +1,61 @@
 {
-  "updated_utc": "2026-12-12T11:26:37Z",
-  "release": "v2-p2",
+  "updated_utc": "2026-12-13T21:00:56Z",
+  "release": "v3-final",
   "models": [
     {
-      "id": "v2_s1",
-      "name": "NepMatte v2 S1",
-      "status": "p2-kd",
-      "step": 2697,
+      "id": "v3_s1",
+      "name": "NepMatte v3 S1",
+      "status": "final",
+      "step": 2864,
       "hw": [
         512,
         384
       ],
-      "mad": 7.25,
-      "ood_mad": 12.11,
-      "ood_iou": 0.9806,
+      "mad": 6.39,
+      "val_real_mad": 8.12,
+      "ood_mad": 13.28,
+      "ood_iou": 0.9764,
+      "hard_14_mad": 7.11,
+      "msg_lowres_mad": 14.07,
       "mb": 2.9,
       "sizes": {
         "fp16": 2.9,
         "fp32": 5.8
       },
       "files": {
-        "fp16": "nepmatte_v2_s1_512x384.fp16.onnx",
-        "fp32": "nepmatte_v2_s1_512x384.fp32.onnx"
+        "fp16": "nepmatte_v3_s1_512x384.fp16.onnx",
+        "fp32": "nepmatte_v3_s1_512x384.fp32.onnx"
       }
     },
     {
-      "id": "v2_s2",
-      "name": "NepMatte v2 S2",
-      "status": "p2-kd",
-      "step": 2934,
+      "id": "v3_s2",
+      "name": "NepMatte v3 S2",
+      "status": "final",
+      "step": 3174,
       "hw": [
         512,
         384
       ],
-      "mad": 5.55,
-      "ood_mad": 12.84,
-      "ood_iou": 0.9782,
+      "mad": 5.41,
+      "val_real_mad": 7.5,
+      "ood_mad": 13.14,
+      "ood_iou": 0.9774,
+      "hard_14_mad": 6.25,
+      "msg_lowres_mad": 13.28,
       "mb": 15.1,
       "sizes": {
         "fp16": 15.1,
         "fp32": 30.0
       },
       "files": {
-        "fp16": "nepmatte_v2_s2_512x384.fp16.onnx",
-        "fp32": "nepmatte_v2_s2_512x384.fp32.onnx"
+        "fp16": "nepmatte_v3_s2_512x384.fp16.onnx",
+        "fp32": "nepmatte_v3_s2_512x384.fp32.onnx"
       }
     },
     {
       "id": "v2_l1",
       "name": "NepMatte v2 L1",
-      "status": "p2-kd",
+      "status": "final",
       "step": 2696,
       "hw": [
         768,
@@ -69,25 +75,28 @@
       }
     },
     {
-      "id": "v2_pro",
-      "name": "NepMatte v2 Pro",
-      "status": "p2-kd",
-      "step": 3538,
+      "id": "v3_pro",
+      "name": "NepMatte v3 Pro",
+      "status": "final",
+      "step": 2887,
       "hw": [
         768,
         576
       ],
-      "mad": 2.87,
-      "ood_mad": 8.19,
-      "ood_iou": 0.9893,
+      "mad": 2.76,
+      "val_real_mad": 6.3,
+      "ood_mad": 8.84,
+      "ood_iou": 0.9871,
+      "hard_14_mad": 3.38,
+      "msg_lowres_mad": 8.81,
       "mb": 100.9,
       "sizes": {
         "fp16": 100.9,
         "fp32": 201.5
       },
       "files": {
-        "fp16": "https://huggingface.co/NikitHamal/nepmatte/resolve/main/v2-p2/nepmatte_v2_pro_768x576.fp16.onnx",
-        "fp32": "https://huggingface.co/NikitHamal/nepmatte/resolve/main/v2-p2/nepmatte_v2_pro_768x576.fp32.onnx"
+        "fp16": "https://huggingface.co/NikitHamal/nepmatte/resolve/main/v3/nepmatte_v2_pro_768x576.fp16.onnx",
+        "fp32": "https://huggingface.co/NikitHamal/nepmatte/resolve/main/v3/nepmatte_v2_pro_768x576.fp32.onnx"
       }
     }
   ]
