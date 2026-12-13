@@ -138,18 +138,83 @@ class Fuse(nn.Module):
         return self.body(torch.cat([low, self.skip(skip)], 1))
 
 
+
+
+class DINOv2DualEncoder(nn.Module):
+    """v4 Breakthrough Dual-Stream Encoder:
+    - Semantic Stream: DINOv2 ViT-B/14 or ViT-S/14 (with 4 registers, 142M-image self-supervised)
+      at static (518, 392) -> 37x28 dense patch tokens -> 4 multi-scale taps [2, 5, 8, 11].
+    - Detail Stream: Lightweight MobileNetV4 CNN on full-resolution input (768x576) -> strides 4,8,16,32.
+    Fuses global lighting-invariant DINOv2 semantics with razor-sharp local hair/edge detail at all 4 scales.
+    100% static-shape ONNX exportable.
+    """
+
+    def __init__(
+        self,
+        dino_name: str,
+        cnn_name: str,
+        pretrained: bool = True,
+        drop_path: float = 0.1,
+        dino_hw: Tuple[int, int] = (518, 392),
+    ):
+        super().__init__()
+        import timm
+
+        self.dino_hw = dino_hw
+        self.vit = timm.create_model(
+            dino_name, pretrained=pretrained, dynamic_img_size=True, drop_path_rate=drop_path
+        )
+        n_blk = len(self.vit.blocks)
+        self.taps = [n_blk // 4 - 1, n_blk // 2 - 1, (3 * n_blk) // 4 - 1, n_blk - 1]
+        v_dim = self.vit.embed_dim
+
+        self.cnn = timm.create_model(
+            cnn_name, pretrained=pretrained, features_only=True, drop_path_rate=drop_path * 0.5
+        )
+        reds = list(self.cnn.feature_info.reduction())
+        chs = list(self.cnn.feature_info.channels())
+        self._cnn_sel = [reds.index(r) for r in (4, 8, 16, 32)]
+        c1, c2, c3, c4 = [chs[i] for i in self._cnn_sel]
+
+        # Project DINOv2 taps & fuse with CNN detail stream at strides 4, 8, 16, 32
+        p_dims = (min(128, v_dim // 3), min(192, v_dim // 2), min(256, v_dim // 2), min(384, v_dim))
+        self.v_proj = nn.ModuleList([cbr(v_dim, pd, 1) for pd in p_dims])
+        self.out_chs = (c1 + p_dims[0], c2 + p_dims[1], c3 + p_dims[2], c4 + p_dims[3])
+        self.fuse = nn.ModuleList([cbr(oc, oc, 1) for oc in self.out_chs])
+
+    def forward(self, x: torch.Tensor) -> List[torch.Tensor]:
+        c_feats = self.cnn(x)
+        cs = [c_feats[i] for i in self._cnn_sel]
+        xv = F.interpolate(x, size=self.dino_hw, mode="bilinear", align_corners=False)
+        vs = self.vit.forward_intermediates(
+            xv, indices=self.taps, return_prefix_tokens=False, output_fmt="NCHW", intermediates_only=True
+        )
+        out: List[torch.Tensor] = []
+        for ci, vi, vp, fu in zip(cs, vs, self.v_proj, self.fuse):
+            v_up = F.interpolate(vp(vi), size=ci.shape[-2:], mode="bilinear", align_corners=False)
+            out.append(fu(torch.cat([ci, v_up], 1)))
+        return out
+
+
 class NepMatte(nn.Module):
     def __init__(self, cfg: NepMatteConfig):
         super().__init__()
         import timm
 
         self.cfg = cfg
-        enc = timm.create_model(cfg.encoder, pretrained=cfg.pretrained, features_only=True, drop_path_rate=cfg.drop_path)
-        reds = list(enc.feature_info.reduction())
-        chs = list(enc.feature_info.channels())
-        self._sel = [reds.index(r) for r in (4, 8, 16, 32)]
-        e1, e2, e3, e4 = [chs[i] for i in self._sel]
-        self.encoder = enc
+        if cfg.encoder.startswith("dinov2_dual:"):
+            _, dino_name, cnn_name = cfg.encoder.split(":", 2)
+            enc = DINOv2DualEncoder(dino_name, cnn_name, pretrained=cfg.pretrained, drop_path=cfg.drop_path)
+            self._sel = [0, 1, 2, 3]
+            e1, e2, e3, e4 = enc.out_chs
+            self.encoder = enc
+        else:
+            enc = timm.create_model(cfg.encoder, pretrained=cfg.pretrained, features_only=True, drop_path_rate=cfg.drop_path)
+            reds = list(enc.feature_info.reduction())
+            chs = list(enc.feature_info.channels())
+            self._sel = [reds.index(r) for r in (4, 8, 16, 32)]
+            e1, e2, e3, e4 = [chs[i] for i in self._sel]
+            self.encoder = enc
         d4, d3, d2, d1 = cfg.dec_ch  # strides 32, 16, 8, 4
 
         self.proj4 = cbr(e4, d4, 1)
@@ -268,6 +333,19 @@ PRESETS: Dict[str, NepMatteConfig] = {
     "nepmatte_v3_ultra": NepMatteConfig(
         name="nepmatte_v3_ultra", encoder="convnext_base.fb_in22k_ft_in1k_384", dec_ch=(320, 192, 128, 80), fuse_depth=2,
         detail_ch=40, full_ch=20, full_dense=True, drop_path=0.15, infer_hw=(768, 576), version=2,
+    ),
+    # --- v4 DINOv2 Dual-Stream Breakthrough presets (142M-image self-supervised DINOv2 + full-res CNN detail) ---
+    "nepmatte_v4_dinov2_s": NepMatteConfig(
+        name="nepmatte_v4_dinov2_s",
+        encoder="dinov2_dual:vit_small_patch14_reg4_dinov2:mobilenetv4_conv_small.e2400_r224_in1k",
+        dec_ch=(192, 128, 96, 64), fuse_depth=2, detail_ch=24, full_ch=14, full_dense=True,
+        drop_path=0.10, infer_hw=(768, 576), version=2,
+    ),
+    "nepmatte_v4_dinov2_b": NepMatteConfig(
+        name="nepmatte_v4_dinov2_b",
+        encoder="dinov2_dual:vit_base_patch14_reg4_dinov2:mobilenetv4_conv_medium.e500_r256_in1k",
+        dec_ch=(256, 160, 96, 64), fuse_depth=2, detail_ch=32, full_ch=16, full_dense=True,
+        drop_path=0.12, infer_hw=(768, 576), version=2,
     ),
 }
 

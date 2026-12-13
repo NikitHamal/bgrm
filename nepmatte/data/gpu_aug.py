@@ -80,10 +80,10 @@ class AugConfig:
     p_degrade: float = 0.6
     p_downup: float = 0.3
     # --- hard-case additions (driven by scripts/hard_eval.py findings) ---
-    p_lowcon: float = 0.11  # white-on-white / dark-on-dark studio wall, subject pulled towards the wall tone
+    p_lowcon: float = 0.15  # white-on-white / dark-on-dark studio wall, subject pulled towards the wall tone
     p_motion: float = 0.12  # hand-shake motion blur
     p_lowlight: float = 0.12  # dim exposure + strong sensor noise
-    p_lowcon_dark: float = 0.55  # share of low-contrast samples that use a DARK wall (rest: white wall)
+    p_lowcon_dark: float = 0.65  # share of low-contrast samples that use a DARK wall (rest: white wall)
     p_lowres: float = 0.15  # messaging-app style: tiny downscale + 4:2:0 chroma + banding + 8x8 blockiness
 
 
