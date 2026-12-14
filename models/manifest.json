@@ -3,12 +3,12 @@
   "release": "v4-final",
   "models": [
     {
-      "id": "v4_s1",
-      "name": "NepMatte v4 S1",
+      "id": "v5_s1",
+      "name": "NepMatte v5 S1",
       "status": "final",
       "step": 5948,
       "hw": [
-        512,
+        640,
         384
       ],
       "mad": 6.07,
@@ -28,12 +28,12 @@
       }
     },
     {
-      "id": "v4_s2",
-      "name": "NepMatte v4 S2",
+      "id": "v5_s2",
+      "name": "NepMatte v5 S2",
       "status": "final",
       "step": 6435,
       "hw": [
-        512,
+        640,
         384
       ],
       "mad": 5.09,
@@ -78,8 +78,8 @@
       }
     },
     {
-      "id": "v3_pro",
-      "name": "NepMatte v3.1 Pro",
+      "id": "v45_pro",
+      "name": "NepMatte v4.5 Pro",
       "status": "final",
       "step": 2826,
       "hw": [
