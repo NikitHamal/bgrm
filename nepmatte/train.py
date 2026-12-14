@@ -53,6 +53,8 @@ def parse():
     ap.add_argument("--ema", type=float, default=0.9995)
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--teacher", help="checkpoint of a (frozen) teacher for distillation")
+    ap.add_argument("--teacher2", help="optional 2nd frozen teacher for dual-teacher ensemble KD")
+    ap.add_argument("--teacher2-weight", type=float, default=0.40, help="blend weight for teacher2 (0..1)")
     ap.add_argument("--kd", type=float, default=0.5)
     ap.add_argument("--init", help="init weights from checkpoint (fine-tune / KD student warm start)")
     ap.add_argument("--compile", action="store_true")
@@ -177,6 +179,11 @@ def main():
     if a.teacher:
         teacher = load_checkpoint(a.teacher, map_location="cpu", build_model=True)[0].to(device).eval().to(memory_format=torch.channels_last)
         for p in teacher.parameters():
+            p.requires_grad_(False)
+    teacher2 = None
+    if a.teacher2:
+        teacher2 = load_checkpoint(a.teacher2, map_location="cpu", build_model=True)[0].to(device).eval().to(memory_format=torch.channels_last)
+        for p in teacher2.parameters():
             p.requires_grad_(False)
 
     enc_params = [p for n, p in model.named_parameters() if n.startswith("encoder.")]

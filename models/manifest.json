@@ -1,6 +1,6 @@
 {
-  "updated_utc": "2026-12-14T13:40:51Z",
-  "release": "v5-school",
+  "updated_utc": "2026-12-14T16:05:39Z",
+  "release": "v6-monster",
   "models": [
     {
       "id": "v5_s1",
@@ -28,8 +28,8 @@
       }
     },
     {
-      "id": "v5_s2",
-      "name": "NepMatte v5 S2",
+      "id": "v6_s2",
+      "name": "NepMatte v6 S2",
       "status": "final",
       "step": 6435,
       "hw": [
@@ -38,18 +38,18 @@
       ],
       "mad": 5.28,
       "val_real_mad": 7.18,
-      "ood_mad": 11.48,
+      "ood_mad": 10.85,
       "ood_iou": 0.9821,
-      "hard_14_mad": 6.32,
-      "msg_lowres_mad": 13.78,
+      "hard_14_mad": 6.34,
+      "msg_lowres_mad": 13.77,
       "mb": 15.1,
       "sizes": {
         "fp16": 15.1,
         "fp32": 30.0
       },
       "files": {
-        "fp16": "nepmatte_v5_s2_640x384.fp16.onnx",
-        "fp32": "nepmatte_v5_s2_640x384.fp32.onnx"
+        "fp16": "nepmatte_v6_s2_640x384.fp16.onnx",
+        "fp32": "nepmatte_v6_s2_640x384.fp32.onnx"
       }
     },
     {
@@ -78,8 +78,8 @@
       }
     },
     {
-      "id": "v45_pro",
-      "name": "NepMatte v4.5 Pro",
+      "id": "v6_pro",
+      "name": "NepMatte v6 Pro",
       "status": "final",
       "step": 2826,
       "hw": [
@@ -87,19 +87,19 @@
         576
       ],
       "mad": 2.89,
-      "val_real_mad": 6.25,
-      "ood_mad": 7.6,
+      "val_real_mad": 6.19,
+      "ood_mad": 7.44,
       "ood_iou": 0.9896,
-      "hard_14_mad": 3.41,
-      "msg_lowres_mad": 9.49,
+      "hard_14_mad": 3.1,
+      "msg_lowres_mad": 9.13,
       "mb": 100.9,
       "sizes": {
         "fp16": 100.9,
         "fp32": 201.5
       },
       "files": {
-        "fp16": "https://huggingface.co/NikitHamal/nepmatte/resolve/main/v4.5/v45_pro_dino_kd/nepmatte_v2_pro_768x576.fp16.onnx",
-        "fp32": "https://huggingface.co/NikitHamal/nepmatte/resolve/main/v4.5/v45_pro_dino_kd/nepmatte_v2_pro_768x576.fp32.onnx"
+        "fp16": "https://huggingface.co/NikitHamal/nepmatte/resolve/main/v6-monster/nepmatte_v6_pro_768x576.fp16.onnx",
+        "fp32": "https://huggingface.co/NikitHamal/nepmatte/resolve/main/v6-monster/nepmatte_v6_pro_768x576.fp32.onnx"
       }
     }
   ]
