@@ -1,6 +1,6 @@
 {
-  "updated_utc": "2026-12-13T21:00:56Z",
-  "release": "v3-final",
+  "updated_utc": "2026-12-14T07:22:14Z",
+  "release": "v3.1-noreg",
   "models": [
     {
       "id": "v3_s1",
@@ -78,25 +78,25 @@
       "id": "v3_pro",
       "name": "NepMatte v3 Pro",
       "status": "final",
-      "step": 2887,
+      "step": 2826,
       "hw": [
         768,
         576
       ],
-      "mad": 2.76,
+      "mad": 2.8,
       "val_real_mad": 6.3,
-      "ood_mad": 8.84,
-      "ood_iou": 0.9871,
-      "hard_14_mad": 3.38,
-      "msg_lowres_mad": 8.81,
+      "ood_mad": 7.96,
+      "ood_iou": 0.989,
+      "hard_14_mad": 3.11,
+      "msg_lowres_mad": 9.47,
       "mb": 100.9,
       "sizes": {
         "fp16": 100.9,
         "fp32": 201.5
       },
       "files": {
-        "fp16": "https://huggingface.co/NikitHamal/nepmatte/resolve/main/v3/nepmatte_v2_pro_768x576.fp16.onnx",
-        "fp32": "https://huggingface.co/NikitHamal/nepmatte/resolve/main/v3/nepmatte_v2_pro_768x576.fp32.onnx"
+        "fp16": "https://huggingface.co/NikitHamal/nepmatte/resolve/main/v4/v3_pro_noreg/nepmatte_v2_pro_768x576.fp16.onnx",
+        "fp32": "https://huggingface.co/NikitHamal/nepmatte/resolve/main/v4/v3_pro_noreg/nepmatte_v2_pro_768x576.fp32.onnx"
       }
     }
   ]
