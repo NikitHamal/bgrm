@@ -18,7 +18,10 @@ from .models import load_checkpoint
 
 
 def export_onnx(model: torch.nn.Module, path: str, hw: Tuple[int, int], opset: int = 17) -> str:
-    model = model.eval().float().cpu()
+    model = model.eval()
+    for _m in model.modules():
+        if hasattr(_m, 'fused_attn'):
+            _m.fused_attn = False.float().cpu()
     dummy = torch.rand(1, 3, *hw) * 255.0
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     torch.onnx.export(
