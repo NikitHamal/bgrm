@@ -18,10 +18,35 @@ from .models import load_checkpoint
 
 
 def export_onnx(model: torch.nn.Module, path: str, hw: Tuple[int, int], opset: int = 17) -> str:
-    model = model.eval()
+    model = model.eval().float().cpu()
     for _m in model.modules():
         if hasattr(_m, 'fused_attn'):
-            _m.fused_attn = False.float().cpu()
+            _m.fused_attn = False
+    # Pre-bake DINOv2 ViT pos_embed to static dino_hw grid so ONNX never traces bicubic_aa
+    enc = getattr(model, 'encoder', None)
+    if enc is not None and hasattr(enc, 'vit') and hasattr(enc, 'dino_hw'):
+        vit = enc.vit
+        if getattr(vit, 'dynamic_img_size', False):
+            from timm.layers import resample_abs_pos_embed
+            gh = enc.dino_hw[0] // vit.patch_embed.patch_size[0]
+            gw = enc.dino_hw[1] // vit.patch_embed.patch_size[1]
+            with torch.no_grad():
+                new_pe = resample_abs_pos_embed(
+                    vit.pos_embed,
+                    new_size=(gh, gw),
+                    old_size=vit.patch_embed.grid_size,
+                    num_prefix_tokens=0 if vit.no_embed_class else vit.num_prefix_tokens,
+                    interpolation=getattr(vit, 'pos_embed_interp', 'bicubic'),
+                    antialias=True,
+                )
+                vit.pos_embed = torch.nn.Parameter(new_pe)
+                vit.patch_embed.img_size = enc.dino_hw
+                vit.patch_embed.grid_size = (gh, gw)
+                vit.patch_embed.num_patches = gh * gw
+                vit.dynamic_img_size = False
+                vit.patch_embed.dynamic_img_size = False
+                vit.patch_embed.flatten = True
+                vit.patch_embed.strict_img_size = False
     dummy = torch.rand(1, 3, *hw) * 255.0
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     torch.onnx.export(
