@@ -1,6 +1,6 @@
 {
-  "updated_utc": "2026-12-14T11:08:53Z",
-  "release": "v4-final",
+  "updated_utc": "2026-12-14T13:40:51Z",
+  "release": "v5-school",
   "models": [
     {
       "id": "v5_s1",
@@ -11,20 +11,20 @@
         640,
         384
       ],
-      "mad": 6.07,
-      "val_real_mad": 8.2,
-      "ood_mad": 12.25,
-      "ood_iou": 0.978,
-      "hard_14_mad": 7.2,
-      "msg_lowres_mad": 14.71,
+      "mad": 5.65,
+      "val_real_mad": 7.8,
+      "ood_mad": 12.39,
+      "ood_iou": 0.9803,
+      "hard_14_mad": 6.65,
+      "msg_lowres_mad": 13.46,
       "mb": 2.9,
       "sizes": {
         "fp16": 2.9,
         "fp32": 5.8
       },
       "files": {
-        "fp16": "nepmatte_v4_s1_512x384.fp16.onnx",
-        "fp32": "nepmatte_v4_s1_512x384.fp32.onnx"
+        "fp16": "nepmatte_v5_s1_640x384.fp16.onnx",
+        "fp32": "nepmatte_v5_s1_640x384.fp32.onnx"
       }
     },
     {
@@ -36,20 +36,20 @@
         640,
         384
       ],
-      "mad": 5.09,
-      "val_real_mad": 7.66,
-      "ood_mad": 11.18,
-      "ood_iou": 0.9815,
-      "hard_14_mad": 6.97,
-      "msg_lowres_mad": 13.34,
+      "mad": 5.28,
+      "val_real_mad": 7.18,
+      "ood_mad": 11.48,
+      "ood_iou": 0.9821,
+      "hard_14_mad": 6.32,
+      "msg_lowres_mad": 13.78,
       "mb": 15.1,
       "sizes": {
         "fp16": 15.1,
         "fp32": 30.0
       },
       "files": {
-        "fp16": "nepmatte_v4_s2_512x384.fp16.onnx",
-        "fp32": "nepmatte_v4_s2_512x384.fp32.onnx"
+        "fp16": "nepmatte_v5_s2_640x384.fp16.onnx",
+        "fp32": "nepmatte_v5_s2_640x384.fp32.onnx"
       }
     },
     {
@@ -86,10 +86,10 @@
         768,
         576
       ],
-      "mad": 2.8,
-      "val_real_mad": 6.3,
-      "ood_mad": 7.96,
-      "ood_iou": 0.989,
+      "mad": 2.89,
+      "val_real_mad": 6.25,
+      "ood_mad": 7.6,
+      "ood_iou": 0.9896,
       "hard_14_mad": 3.41,
       "msg_lowres_mad": 9.49,
       "mb": 100.9,
@@ -98,8 +98,8 @@
         "fp32": 201.5
       },
       "files": {
-        "fp16": "https://huggingface.co/NikitHamal/nepmatte/resolve/main/v4/v3_pro_noreg/nepmatte_v2_pro_768x576.fp16.onnx",
-        "fp32": "https://huggingface.co/NikitHamal/nepmatte/resolve/main/v4/v3_pro_noreg/nepmatte_v2_pro_768x576.fp32.onnx"
+        "fp16": "https://huggingface.co/NikitHamal/nepmatte/resolve/main/v4.5/v45_pro_dino_kd/nepmatte_v2_pro_768x576.fp16.onnx",
+        "fp32": "https://huggingface.co/NikitHamal/nepmatte/resolve/main/v4.5/v45_pro_dino_kd/nepmatte_v2_pro_768x576.fp32.onnx"
       }
     }
   ]
