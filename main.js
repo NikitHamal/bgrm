@@ -103,10 +103,58 @@ async function infer(src) {
   return { a: out.alpha.data, lb };
 }
 
+function clearMatteCache(res) {
+  if (!res) return;
+  res.srcImg = null;
+  res.rgba = null;
+  res.rgb = null;
+  res.luma = null;
+  res.rawAlpha = null;
+  res.alpha = null;
+  res.snappedAlpha = null;
+  res.edits = null;
+  res.undoStack = null;
+  res.fg = null;
+  res.fgImg = null;
+  res.fgAlpha = null;
+  res.compositeCanvas = null;
+  res.displayCanvas = null;
+  res.origPreviewCanvas = null;
+}
+
+function extractSourceBuffers(img) {
+  const w = img.width, h = img.height, n = w * h;
+  const c = new OffscreenCanvas(w, h), g = c.getContext("2d", { willReadFrequently: true });
+  g.drawImage(img, 0, 0);
+  const rgba = g.getImageData(0, 0, w, h).data;
+  const rgb = new Float32Array(3 * n), luma = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const o = 4 * i, r = rgba[o], gr = rgba[o + 1], b = rgba[o + 2];
+    rgb[3 * i] = r / 255;
+    rgb[3 * i + 1] = gr / 255;
+    rgb[3 * i + 2] = b / 255;
+    luma[i] = (0.299 * r + 0.587 * gr + 0.114 * b) / 255;
+  }
+  return { rgba, rgb, luma };
+}
+
+function ensureSourceBuffers(res) {
+  if (res.rgb && res.luma && res.rgba && res.srcImg === res.img) return res;
+  const { rgba, rgb, luma } = extractSourceBuffers(res.img);
+  res.srcImg = res.img;
+  res.rgba = rgba;
+  res.rgb = rgb;
+  res.luma = luma;
+  return res;
+}
+
 export async function matte(img) {
   const t0 = performance.now();
   const { a, lb } = await infer(img);
   const tModel = performance.now() - t0;
+  if (colorRafId) { cancelAnimationFrame(colorRafId); colorRafId = 0; }
+  clearMatteCache(last);
+  last = null;
   const small = new OffscreenCanvas(lb.nw, lb.nh), sg = small.getContext("2d");
   const im = sg.createImageData(lb.nw, lb.nh);
   for (let y = 0; y < lb.nh; y++) for (let xx = 0; xx < lb.nw; xx++) {
@@ -119,18 +167,44 @@ export async function matte(img) {
   const alpha = new Float32Array(img.width * img.height), ad = fg.getImageData(0, 0, img.width, img.height).data;
   for (let i = 0; i < alpha.length; i++) alpha[i] = ad[4 * i + 3] / 255;
   const rawAlpha = new Float32Array(alpha);
-  last = { img, rawAlpha, alpha, edits: null, undoStack: [], ms: performance.now() - t0, model_ms: tModel };
+  const { rgba, rgb, luma } = extractSourceBuffers(img);
+  last = {
+    img,
+    srcImg: img,
+    rgba,
+    rgb,
+    luma,
+    rawAlpha,
+    snappedAlpha: null,
+    alpha,
+    alphaVersion: 0,
+    edits: null,
+    undoStack: [],
+    fg: null,
+    fgImg: null,
+    fgAlpha: null,
+    fgVersion: -1,
+    compositeCanvas: null,
+    displayCanvas: null,
+    origPreviewCanvas: null,
+    dirty: { alpha: true, fg: true, color: true, crop: true, tool: true },
+    ms: performance.now() - t0,
+    model_ms: tModel,
+  };
   return last;
 }
 
 // Fast O(N) RGB-Guided Filter applied smoothly to boundary bands to snap low-res matte to full-res RGB edges
-function applyGuidedSnap(img, srcAlpha) {
+function applyGuidedSnap(img, srcAlpha, cachedLuma = null) {
   const w = img.width, h = img.height, n = w * h;
-  const c = new OffscreenCanvas(w, h), g = c.getContext("2d", { willReadFrequently: true });
-  g.drawImage(img, 0, 0);
-  const d = g.getImageData(0, 0, w, h).data;
-  const I = new Float32Array(n);
-  for (let i = 0; i < n; i++) I[i] = (0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2]) / 255;
+  let I = cachedLuma;
+  if (!I) {
+    const c = new OffscreenCanvas(w, h), g = c.getContext("2d", { willReadFrequently: true });
+    g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, w, h).data;
+    I = new Float32Array(n);
+    for (let i = 0; i < n; i++) I[i] = (0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2]) / 255;
+  }
   const r = Math.max(3, Math.min(8, Math.round(Math.min(w, h) / 180)));
   const eps = 1e-4;
   const meanI = boxBlur(I, w, h, 1, r);
@@ -161,7 +235,15 @@ function applyGuidedSnap(img, srcAlpha) {
 function rebuildAlpha() {
   if (!last) return;
   const snap = $("edgesnap")?.checked;
-  const base = snap ? applyGuidedSnap(last.img, last.rawAlpha) : new Float32Array(last.rawAlpha);
+  let srcBase = last.rawAlpha;
+  if (snap) {
+    if (!last.snappedAlpha) {
+      const { luma } = ensureSourceBuffers(last);
+      last.snappedAlpha = applyGuidedSnap(last.img, last.rawAlpha, luma);
+    }
+    srcBase = last.snappedAlpha;
+  }
+  const base = new Float32Array(srcBase);
   if (last.edits) {
     for (let i = 0; i < base.length; i++) {
       const e = last.edits[i];
@@ -169,6 +251,7 @@ function rebuildAlpha() {
     }
   }
   last.alpha = base;
+  last.alphaVersion = (last.alphaVersion ?? 0) + 1;
   const hasEdits = !!(last.undoStack && last.undoStack.length > 0);
   if ($("undo")) $("undo").disabled = !hasEdits;
   if ($("resetmask")) $("resetmask").disabled = !hasEdits;
@@ -195,12 +278,8 @@ function boxBlur(src, w, h, ch, r) {
   return out;
 }
 
-export function composite(res, color /* [r,g,b] or null */) {
-  const { img, alpha } = res, w = img.width, h = img.height, n = w * h;
-  const c = new OffscreenCanvas(w, h), g = c.getContext("2d", { willReadFrequently: true });
-  g.drawImage(img, 0, 0);
-  const px = g.getImageData(0, 0, w, h), I = new Float32Array(3 * n);
-  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) I[3 * i + k] = px.data[4 * i + k] / 255;
+function computeForeground(I, alpha, w, h) {
+  const n = w * h;
   let F = I, B = I;
   for (const r of [Math.max(5, Math.round(Math.min(w, h) / 12)), 5]) { // Blur-Fusion (2 passes)
     const Fa = new Float32Array(3 * n), Ba = new Float32Array(3 * n);
@@ -213,6 +292,23 @@ export function composite(res, color /* [r,g,b] or null */) {
     }
     F = Fn; B = Bn;
   }
+  return F;
+}
+
+export function composite(res, color /* [r,g,b] or null */) {
+  const { img, alpha } = res, w = img.width, h = img.height, n = w * h;
+  const alphaVer = res.alphaVersion ?? 0;
+  let F = res.fg;
+  if (!F || res.fgImg !== img || res.fgAlpha !== alpha || res.fgVersion !== alphaVer) {
+    const I = ensureSourceBuffers(res).rgb;
+    F = computeForeground(I, alpha, w, h);
+    res.fg = F;
+    res.fgImg = img;
+    res.fgAlpha = alpha;
+    res.fgVersion = alphaVer;
+  }
+  const c = new OffscreenCanvas(w, h), g = c.getContext("2d", { willReadFrequently: true });
+  const px = g.createImageData(w, h);
   for (let i = 0; i < n; i++) {
     const a = alpha[i];
     if (color) { for (let k = 0; k < 3; k++) px.data[4 * i + k] = Math.round(255 * (a * F[3 * i + k] + (1 - a) * color[k] / 255)); px.data[4 * i + 3] = 255; }
@@ -237,6 +333,8 @@ function idCrop(canvas, alpha, color) {
 const hex = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
 let resultCanvas = null;
 let toolMode = "compare";
+let colorRafId = 0;
+let stageBox = null, stageBase = null, stageOverlayAbort = null, stageOverlayCanvas = null;
 
 function paintStroke(x0, y0, x1, y1, radiusPx, val) {
   if (!last) return;
@@ -270,12 +368,15 @@ function paintStroke(x0, y0, x1, y1, radiusPx, val) {
   }
 }
 
-function showCompare(orig, res) {
-  const stage = $("stage"); stage.innerHTML = "";
-  const box = document.createElement("div"); box.className = "cmp";
-  const base = document.createElement("canvas"); base.width = res.width; base.height = res.height; base.getContext("2d").drawImage(res, 0, 0);
-  base.style.cssText = "width:100%;height:auto;max-height:72vh;object-fit:contain;display:block";
-  box.appendChild(base);
+function rebuildStageOverlay(orig, res) {
+  if (!stageBox || !stageBase) return;
+  if (stageOverlayAbort) stageOverlayAbort.abort();
+  stageOverlayAbort = new AbortController();
+  const { signal } = stageOverlayAbort;
+  while (stageBox.children.length > 1) stageBox.removeChild(stageBox.lastChild);
+  stageOverlayCanvas = null;
+  stageBox.style.touchAction = "";
+  stageBox.style.cursor = "";
 
   if (toolMode === "compare") {
     const top = document.createElement("div"); top.className = "top";
@@ -283,69 +384,153 @@ function showCompare(orig, res) {
     oc.getContext("2d").drawImage(orig, 0, 0, orig.width, orig.height, 0, 0, res.width, res.height);
     top.appendChild(oc);
     const bar = document.createElement("div"); bar.className = "bar";
-    box.append(top, bar);
-    const set = (clientX) => { const r = box.getBoundingClientRect(); const p = Math.max(0, Math.min(1, (clientX - r.left) / r.width)); top.style.clipPath = `inset(0 ${100 - p * 100}% 0 0)`; bar.style.left = p * 100 + "%"; };
+    stageBox.append(top, bar);
+    const set = (clientX) => { const r = stageBox.getBoundingClientRect(); const p = Math.max(0, Math.min(1, (clientX - r.left) / r.width)); top.style.clipPath = `inset(0 ${100 - p * 100}% 0 0)`; bar.style.left = p * 100 + "%"; };
     let drag = false;
-    box.addEventListener("pointerdown", (e) => { drag = true; box.setPointerCapture(e.pointerId); set(e.clientX); });
-    box.addEventListener("pointermove", (e) => drag && set(e.clientX));
-    box.addEventListener("pointerup", () => (drag = false));
+    stageBox.addEventListener("pointerdown", (e) => { drag = true; stageBox.setPointerCapture(e.pointerId); set(e.clientX); }, { signal });
+    stageBox.addEventListener("pointermove", (e) => drag && set(e.clientX), { signal });
+    stageBox.addEventListener("pointerup", () => (drag = false), { signal });
   } else {
-    box.style.touchAction = "none";
-    box.style.cursor = "crosshair";
-    const ov = document.createElement("canvas"); ov.width = base.width; ov.height = base.height;
+    stageBox.style.touchAction = "none";
+    stageBox.style.cursor = "crosshair";
+    const ov = document.createElement("canvas"); ov.width = stageBase.width; ov.height = stageBase.height;
     ov.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none";
-    box.appendChild(ov);
+    stageBox.appendChild(ov);
+    stageOverlayCanvas = ov;
     const og = ov.getContext("2d");
     const toImgXY = (e) => {
-      const r = base.getBoundingClientRect();
-      return [(e.clientX - r.left) * (base.width / r.width), (e.clientY - r.top) * (base.height / r.height)];
+      const r = stageBase.getBoundingClientRect();
+      return [(e.clientX - r.left) * (stageBase.width / r.width), (e.clientY - r.top) * (stageBase.height / r.height)];
     };
     let painting = false, lx = 0, ly = 0;
-    box.addEventListener("pointerdown", (e) => {
+    stageBox.addEventListener("pointerdown", (e) => {
       if (!last) return;
       if ($("idcrop").checked) { toast("Turn off ID crop while using the touch-up brush"); return; }
-      painting = true; box.setPointerCapture(e.pointerId);
+      painting = true; stageBox.setPointerCapture(e.pointerId);
       const snap = last.edits ? new Float32Array(last.edits) : null;
       last.undoStack.push(snap);
       if (last.undoStack.length > 15) last.undoStack.shift();
       const [x, y] = toImgXY(e); lx = x; ly = y;
-      const rad = Number($("bsize").value) * (base.width / Math.max(300, base.getBoundingClientRect().width));
+      const rad = Number($("bsize").value) * (stageBase.width / Math.max(300, stageBase.getBoundingClientRect().width));
       paintStroke(x, y, x, y, rad, toolMode === "erase" ? 0 : 1);
       og.fillStyle = toolMode === "erase" ? "rgba(255,80,100,0.45)" : "rgba(80,220,130,0.45)";
       og.beginPath(); og.arc(x, y, rad, 0, Math.PI * 2); og.fill();
-    });
-    box.addEventListener("pointermove", (e) => {
+    }, { signal });
+    stageBox.addEventListener("pointermove", (e) => {
       if (!painting) return;
       const [x, y] = toImgXY(e);
-      const rad = Number($("bsize").value) * (base.width / Math.max(300, base.getBoundingClientRect().width));
+      const rad = Number($("bsize").value) * (stageBase.width / Math.max(300, stageBase.getBoundingClientRect().width));
       paintStroke(lx, ly, x, y, rad, toolMode === "erase" ? 0 : 1);
       og.strokeStyle = toolMode === "erase" ? "rgba(255,80,100,0.45)" : "rgba(80,220,130,0.45)";
       og.lineWidth = rad * 2; og.lineCap = "round";
       og.beginPath(); og.moveTo(lx, ly); og.lineTo(x, y); og.stroke();
       lx = x; ly = y;
-    });
-    box.addEventListener("pointerup", () => {
+    }, { signal });
+    stageBox.addEventListener("pointerup", () => {
       if (!painting) return;
       painting = false;
       $("undo").disabled = false; $("resetmask").disabled = false;
-      render(false);
-    });
+      render("fg");
+    }, { signal });
   }
-  stage.appendChild(box);
+}
+
+function showCompare(orig, res, { updateBase = true, updateOverlay = true } = {}) {
+  const stage = $("stage");
+  const needMount = !stageBox || !stageBase || stageBox.parentNode !== stage;
+  let sizeChanged = false;
+  if (needMount) {
+    stage.innerHTML = "";
+    stageBox = document.createElement("div"); stageBox.className = "cmp";
+    stageBase = document.createElement("canvas");
+    stageBase.style.cssText = "width:100%;height:auto;max-height:72vh;object-fit:contain;display:block";
+    stageBox.appendChild(stageBase);
+    stage.appendChild(stageBox);
+    sizeChanged = true;
+  }
+  if (updateBase || needMount) {
+    if (stageBase.width !== res.width || stageBase.height !== res.height) {
+      stageBase.width = res.width;
+      stageBase.height = res.height;
+      sizeChanged = true;
+    }
+    const bg = stageBase.getContext("2d");
+    bg.clearRect(0, 0, stageBase.width, stageBase.height);
+    bg.drawImage(res, 0, 0);
+  }
+  if (updateOverlay || sizeChanged || needMount) {
+    rebuildStageOverlay(orig, res);
+  } else if (stageOverlayCanvas && updateBase) {
+    stageOverlayCanvas.getContext("2d").clearRect(0, 0, stageOverlayCanvas.width, stageOverlayCanvas.height);
+  }
   resultCanvas = res; $("save").disabled = false;
 }
 
-async function render(recompute = true) {
+function scheduleColorRender() {
   if (!last) return;
-  if (recompute) rebuildAlpha();
+  last.dirty.color = true;
+  if (colorRafId) return;
+  colorRafId = requestAnimationFrame(() => {
+    colorRafId = 0;
+    render();
+  });
+}
+
+async function render(stage = null) {
+  if (!last) return;
+  if (colorRafId) { cancelAnimationFrame(colorRafId); colorRafId = 0; }
+  const dirty = last.dirty || (last.dirty = { alpha: true, fg: true, color: true, crop: true, tool: true });
+  if (stage === "alpha" || stage === "fg" || stage === "color" || stage === "crop" || stage === "tool") {
+    dirty[stage] = true;
+  }
   const col = $("transparent").checked ? null : hex($("color").value);
-  let c = composite(last, col);
-  if ($("idcrop").checked) c = idCrop(c, last.alpha, col);
-  const tmp = new OffscreenCanvas(c.width, c.height); const tg = tmp.getContext("2d");
-  tg.drawImage(last.img, 0, 0, c.width, c.height);
-  showCompare(tmp, c);
+  let updateBase = false;
+  let updateOverlay = false;
+
+  if (dirty.alpha) {
+    rebuildAlpha();
+    dirty.alpha = false;
+    dirty.fg = true;
+  }
+  if (dirty.fg) {
+    last.alphaVersion = (last.alphaVersion ?? 0) + 1;
+    last.fg = null;
+    last.fgImg = null;
+    last.fgAlpha = null;
+    last.fgVersion = -1;
+    dirty.fg = false;
+    dirty.color = true;
+  }
+  if (dirty.color || !last.compositeCanvas) {
+    last.compositeCanvas = composite(last, col);
+    dirty.color = false;
+    dirty.crop = true;
+  }
+  if (dirty.crop || !last.displayCanvas) {
+    const prevW = last.displayCanvas?.width ?? 0;
+    const prevH = last.displayCanvas?.height ?? 0;
+    const c = $("idcrop").checked ? idCrop(last.compositeCanvas, last.alpha, col) : last.compositeCanvas;
+    last.displayCanvas = c;
+    if (!last.origPreviewCanvas || last.origPreviewCanvas.width !== c.width || last.origPreviewCanvas.height !== c.height) {
+      const tmp = new OffscreenCanvas(c.width, c.height);
+      const tg = tmp.getContext("2d");
+      tg.drawImage(last.img, 0, 0, c.width, c.height);
+      last.origPreviewCanvas = tmp;
+    }
+    if (prevW !== c.width || prevH !== c.height) updateOverlay = true;
+    updateBase = true;
+    dirty.crop = false;
+  }
+  if (dirty.tool) {
+    updateOverlay = true;
+    dirty.tool = false;
+  }
+  if (updateBase || updateOverlay) {
+    showCompare(last.origPreviewCanvas, last.displayCanvas, { updateBase, updateOverlay });
+  }
   $("timing").textContent = `${last.ms.toFixed(0)} ms · model ${last.model_ms.toFixed(0)} ms`; $("timing").className = "chip badge ok";
-  status(`${last.img.width}×${last.img.height} · ${FAMILY.find((x) => x.id === cur).name} on ${usingEP}${toolMode !== "compare" ? " · " + toolMode + " brush active" : ""}`);
+  const modelName = FAMILY.find((x) => x.id === cur)?.name ?? "NepMatte";
+  status(`${last.img.width}×${last.img.height} · ${modelName} on ${usingEP}${toolMode !== "compare" ? " · " + toolMode + " brush active" : ""}`);
 }
 
 async function run(bmp) {
@@ -355,7 +540,7 @@ async function run(bmp) {
   let src = bmp;
   if (s < 1) { const c = new OffscreenCanvas(Math.round(bmp.width * s), Math.round(bmp.height * s)); const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(bmp, 0, 0, c.width, c.height); src = await createImageBitmap(c); }
   await new Promise((r) => setTimeout(r, 20));
-  await matte(src); await render();
+  await matte(src); await render("alpha");
 }
 
 async function onFile(f) {
@@ -390,26 +575,26 @@ const drop = $("drop");
 drop.addEventListener("drop", (e) => onFile(e.dataTransfer.files[0]));
 window.addEventListener("paste", (e) => { const f = [...(e.clipboardData?.files || [])][0]; if (f) onFile(f); });
 document.querySelectorAll("#fam button").forEach((b) => (b.onclick = () => { fam = b.dataset.f; document.querySelectorAll("#fam button").forEach((x) => x.classList.toggle("sel", x === b)); renderModels(); }));
-document.querySelectorAll("#sw .swatch").forEach((b) => (b.onclick = () => { $("color").value = b.dataset.c; $("transparent").checked = false; document.querySelectorAll("#sw .swatch").forEach((x) => x.classList.toggle("sel", x === b)); render(); }));
-$("color").addEventListener("input", () => { $("transparent").checked = false; render(); });
-$("transparent").addEventListener("change", render);
-$("idcrop").addEventListener("change", () => render(false));
-$("edgesnap").addEventListener("change", () => render(true));
+document.querySelectorAll("#sw .swatch").forEach((b) => (b.onclick = () => { $("color").value = b.dataset.c; $("transparent").checked = false; document.querySelectorAll("#sw .swatch").forEach((x) => x.classList.toggle("sel", x === b)); render("color"); }));
+$("color").addEventListener("input", () => { $("transparent").checked = false; scheduleColorRender(); });
+$("transparent").addEventListener("change", () => render("color"));
+$("idcrop").addEventListener("change", () => render("crop"));
+$("edgesnap").addEventListener("change", () => render("alpha"));
 document.querySelectorAll("#toolmode button").forEach((b) => (b.onclick = () => {
   toolMode = b.dataset.m;
   document.querySelectorAll("#toolmode button").forEach((x) => x.classList.toggle("sel", x === b));
   $("bsizewrap").style.display = toolMode === "compare" ? "none" : "inline-flex";
-  if (last) render(false);
+  if (last) render("tool");
 }));
 $("undo").onclick = () => {
   if (!last || !last.undoStack.length) return;
   last.edits = last.undoStack.pop();
-  render(true);
+  render("alpha");
 };
 $("resetmask").onclick = () => {
   if (!last) return;
   last.edits = null; last.undoStack = [];
-  render(true);
+  render("alpha");
 };
 $("save").onclick = async () => {
   if (!resultCanvas) return;
