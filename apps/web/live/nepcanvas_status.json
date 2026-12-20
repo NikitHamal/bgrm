@@ -1,0 +1,183 @@
+{
+  "ts": 1797785296,
+  "gpu": {
+    "name": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+    "util_pct": 100,
+    "mem_used_gb": 31.5,
+    "mem_total_gb": 95.6,
+    "power_w": 313,
+    "temp_c": 49
+  },
+  "plain_status": "Teaching the Master Designer (epoch 6/25)",
+  "overall_progress": 0.1029,
+  "eta_min": 40.2,
+  "all_done": false,
+  "stages": [
+    {
+      "id": "nepcanvas_teacher",
+      "title": "Master Designer (Teacher)",
+      "subtitle": "118M params \u00b7 learns layout, color & typography",
+      "target_epochs": 25,
+      "epochs_done": 6,
+      "status": "training",
+      "history": [
+        {
+          "epoch": 1,
+          "train_loss": 3.7159,
+          "val_loss": 5.6728,
+          "miou": 0.1556,
+          "pres": 0.7522,
+          "pal_mae": 88.85,
+          "wcag_pct": 0.0,
+          "overlap": 0.17854,
+          "elapsed_s": 48.0
+        },
+        {
+          "epoch": 2,
+          "train_loss": 1.5643,
+          "val_loss": 2.1516,
+          "miou": 0.3322,
+          "pres": 0.9011,
+          "pal_mae": 70.33,
+          "wcag_pct": 100.0,
+          "overlap": 0.00078,
+          "elapsed_s": 94.1
+        },
+        {
+          "epoch": 3,
+          "train_loss": 1.0761,
+          "val_loss": 1.5795,
+          "miou": 0.5291,
+          "pres": 0.9317,
+          "pal_mae": 57.73,
+          "wcag_pct": 100.0,
+          "overlap": 0.00013,
+          "elapsed_s": 144.2
+        },
+        {
+          "epoch": 4,
+          "train_loss": 0.938,
+          "val_loss": 1.1344,
+          "miou": 0.6391,
+          "pres": 0.9664,
+          "pal_mae": 48.07,
+          "wcag_pct": 100.0,
+          "overlap": 0.00017,
+          "elapsed_s": 191.9
+        },
+        {
+          "epoch": 5,
+          "train_loss": 0.9007,
+          "val_loss": 0.8811,
+          "miou": 0.7204,
+          "pres": 0.9837,
+          "pal_mae": 42.91,
+          "wcag_pct": 100.0,
+          "overlap": 0.00014,
+          "elapsed_s": 240.4
+        },
+        {
+          "epoch": 6,
+          "train_loss": 0.8839,
+          "val_loss": 0.8645,
+          "miou": 0.7252,
+          "pres": 0.9837,
+          "pal_mae": 40.39,
+          "wcag_pct": 100.0,
+          "overlap": 0.00014,
+          "elapsed_s": 288.1
+        }
+      ],
+      "eta_min": 15.2,
+      "progress": 0.24,
+      "latest": {
+        "epoch": 6,
+        "train_loss": 0.8839,
+        "val_loss": 0.8645,
+        "miou": 0.7252,
+        "pres": 0.9837,
+        "pal_mae": 40.39,
+        "wcag_pct": 100.0,
+        "overlap": 0.00014,
+        "elapsed_s": 288.1
+      }
+    },
+    {
+      "id": "nepcanvas_s1",
+      "title": "Fast S1 (Phone & Browser)",
+      "subtitle": "~13 MB ONNX \u00b7 distilled for instant mobile design",
+      "target_epochs": 30,
+      "epochs_done": 0,
+      "status": "queued",
+      "history": [],
+      "eta_min": 11.0,
+      "progress": 0.0,
+      "latest": null
+    },
+    {
+      "id": "nepcanvas_l1",
+      "title": "Studio L1 (Desktop Pro)",
+      "subtitle": "~38 MB ONNX \u00b7 high-craft distilled studio model",
+      "target_epochs": 30,
+      "epochs_done": 0,
+      "status": "queued",
+      "history": [],
+      "eta_min": 14.0,
+      "progress": 0.0,
+      "latest": null
+    }
+  ],
+  "samples": {
+    "source_model": "Master Teacher",
+    "source_epoch": 6,
+    "files": [
+      {
+        "id": "dashain_m3",
+        "label": "Dashain \u00b7 Material 3 Expressive",
+        "file": "nepcanvas_sample_dashain_m3.svg"
+      },
+      {
+        "id": "editorial_anthropic",
+        "label": "Editorial Quote \u00b7 Anthropic Warmth",
+        "file": "nepcanvas_sample_editorial_anthropic.svg"
+      },
+      {
+        "id": "tihar_luxury",
+        "label": "Tihar \u00b7 Festive Luxury",
+        "file": "nepcanvas_sample_tihar_luxury.svg"
+      },
+      {
+        "id": "yt_thumb",
+        "label": "YouTube Thumbnail \u00b7 Kinetic Pop",
+        "file": "nepcanvas_sample_yt_thumb.svg"
+      }
+    ]
+  },
+  "modelscope_backup": {
+    "ok": false,
+    "ts": 0,
+    "repo": "nikithamal/nepcanvas-private",
+    "count": 0,
+    "items": []
+  },
+  "log_tail": [
+    "wrote train_08.npz: 7500 samples, 110.9 MB (15.7s)",
+    "wrote train_09.npz: 7500 samples, 108.9 MB (15.7s)",
+    "wrote train_10.npz: 7500 samples, 108.6 MB (15.7s)",
+    "wrote train_11.npz: 7500 samples, 109.3 MB (15.7s)",
+    "wrote train_12.npz: 7500 samples, 106.1 MB (13.0s)",
+    "wrote train_13.npz: 7500 samples, 110.1 MB (15.7s)",
+    "wrote train_14.npz: 7500 samples, 106.5 MB (11.6s)",
+    "wrote train_15.npz: 7500 samples, 109.8 MB (12.0s)",
+    "wrote val_00.npz: 6000 samples, 85.4 MB (8.9s)",
+    "done: train=120000 val=6000 total=1821.0 MB in 25.5s",
+    "=== STAGE 2: TEACHER (118M params, bs=512, lr=2.5e-4, 25 ep, bf16) ===",
+    "[NepCanvas] preset=nepcanvas_teacher params=118.24M device=cuda amp=torch.bfloat16 bs=512 train=120000 val=6000",
+    "ep=01/25 step=00234 train_loss=3.7159 val_loss=5.6728 mIoU=0.1556 pres=0.7522 palMAE=88.85 WCAG=0.0% ov=0.17854 (48.0s)",
+    "ep=02/25 step=00468 train_loss=1.5643 val_loss=2.1516 mIoU=0.3322 pres=0.9011 palMAE=70.33 WCAG=100.0% ov=0.00078 (94.1s)",
+    "ep=03/25 step=00702 train_loss=1.0761 val_loss=1.5795 mIoU=0.5291 pres=0.9317 palMAE=57.73 WCAG=100.0% ov=0.00013 (144.2s)",
+    "ep=04/25 step=00936 train_loss=0.9380 val_loss=1.1344 mIoU=0.6391 pres=0.9664 palMAE=48.07 WCAG=100.0% ov=0.00017 (191.9s)",
+    "ep=05/25 step=01170 train_loss=0.9007 val_loss=0.8811 mIoU=0.7204 pres=0.9837 palMAE=42.91 WCAG=100.0% ov=0.00014 (240.4s)",
+    "ep=06/25 step=01404 train_loss=0.8839 val_loss=0.8645 mIoU=0.7252 pres=0.9837 palMAE=40.39 WCAG=100.0% ov=0.00014 (288.1s)"
+  ]
+}

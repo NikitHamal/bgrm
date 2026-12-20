@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+<defs>
+<linearGradient id="bgGrad" gradientTransform="rotate(177.2 0.5 0.5)">
+<stop offset="0%" stop-color="#f6efe1"/>
+<stop offset="100%" stop-color="#f2e3cb"/>
+</linearGradient>
+</defs>
+<rect width="1280" height="720" fill="url(#bgGrad)"/>
+<rect x="252.5" y="104.4" width="772.1" height="428.7" rx="191.1" fill="#cd390f" fill-opacity="0.13"/>
+<rect x="72.3" y="62.4" width="1137.9" height="606.1" rx="364.4" fill="#f2e3cb" fill-opacity="0.10"/>
+<rect x="64.0" y="75.2" width="404.4" height="42.2" rx="21.1" fill="#cd390f"/>
+<text x="64.0" y="96.3" text-anchor="start" dominant-baseline="central" font-family="Noto Sans Devanagari, Poppins, sans-serif" font-weight="700" font-size="18.7" fill="#f6efe1">NEW TECH</text>
+<text x="64.0" y="279.8" text-anchor="start" dominant-baseline="central" font-family="Noto Sans Devanagari, Poppins, sans-serif" font-weight="800" font-size="66.2" fill="#1c1611">नेपालको सानो AI!</text>
+<text x="64.0" y="439.8" text-anchor="start" dominant-baseline="central" font-family="Noto Sans Devanagari, Poppins, sans-serif" font-weight="500" font-size="23.0" fill="#4e4230">Runs offline in your browser</text>
+<rect x="64.0" y="596.3" width="507.9" height="47.0" rx="23.5" fill="#cd390f"/>
+<text x="64.0" y="619.8" text-anchor="start" dominant-baseline="central" font-family="Noto Sans Devanagari, Poppins, sans-serif" font-weight="700" font-size="18.7" fill="#f6efe1">WATCH NOW</text>
+</svg>
