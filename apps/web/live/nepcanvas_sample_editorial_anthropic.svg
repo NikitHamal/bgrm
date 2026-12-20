@@ -1,18 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350" width="1080" height="1350">
 <defs>
-<linearGradient id="bgGrad" gradientTransform="rotate(180.8 0.5 0.5)">
-<stop offset="0%" stop-color="#f7f4ec"/>
-<stop offset="100%" stop-color="#eee8db"/>
+<linearGradient id="bgGrad" gradientTransform="rotate(181.0 0.5 0.5)">
+<stop offset="0%" stop-color="#f7f4ed"/>
+<stop offset="100%" stop-color="#ede8dc"/>
 </linearGradient>
 </defs>
 <rect width="1080" height="1350" fill="url(#bgGrad)"/>
-<rect x="226.5" y="209.1" width="636.2" height="791.4" rx="162.8" fill="#bc5233" fill-opacity="0.06"/>
-<rect x="39.8" y="46.2" width="1000.7" height="1258.6" rx="21.6" fill="none" stroke="#bc5233" stroke-width="2.5" stroke-opacity="0.19"/>
-<rect x="98.1" y="706.7" width="171.9" height="44.2" rx="4" fill="#bc5233" fill-opacity="0.9"/>
-<rect x="80.7" y="134.8" width="345.3" height="80.2" rx="40.1" fill="#bc5233"/>
-<text x="80.7" y="174.9" text-anchor="start" dominant-baseline="central" font-family="Noto Sans Devanagari, Poppins, sans-serif" font-weight="700" font-size="28.1" fill="#f7f4ec">DESIGN NOTE</text>
-<text x="82.1" y="525.0" text-anchor="start" dominant-baseline="central" font-family="Noto Sans Devanagari, Poppins, sans-serif" font-weight="800" font-size="99.2" fill="#1b191a">सिर्जनात्मकता नै भविष्य हो</text>
-<text x="82.0" y="824.4" text-anchor="start" dominant-baseline="central" font-family="Noto Sans Devanagari, Poppins, sans-serif" font-weight="500" font-size="34.6" fill="#58564e">Good design is honest — calm space, strong hierarchy.</text>
-<rect x="80.7" y="1132.2" width="431.6" height="86.9" rx="43.4" fill="#bc5233"/>
-<text x="80.7" y="1175.7" text-anchor="start" dominant-baseline="central" font-family="Noto Sans Devanagari, Poppins, sans-serif" font-weight="700" font-size="28.1" fill="#f7f4ec">STUDIO NEPAL</text>
+<rect x="224.7" y="209.9" width="638.1" height="793.0" rx="165.4" fill="#bc5631" fill-opacity="0.07"/>
+<rect x="39.8" y="46.4" width="1000.5" height="1258.4" rx="21.6" fill="none" stroke="#bc5631" stroke-width="2.5" stroke-opacity="0.19"/>
+<rect x="97.6" y="706.9" width="172.5" height="43.8" rx="4" fill="#bc5631" fill-opacity="0.9"/>
+<rect x="80.8" y="134.9" width="344.8" height="80.2" rx="40.1" fill="#bc5631"/>
+<text x="80.8" y="175.0" text-anchor="start" dominant-baseline="central" font-family="Noto Sans Devanagari, Poppins, sans-serif" font-weight="700" font-size="28.1" fill="#f7f4ed">DESIGN NOTE</text>
+<text x="82.1" y="525.0" text-anchor="start" dominant-baseline="central" font-family="Noto Sans Devanagari, Poppins, sans-serif" font-weight="800" font-size="99.3" fill="#1c181a">सिर्जनात्मकता नै भविष्य हो</text>
+<text x="82.0" y="824.0" text-anchor="start" dominant-baseline="central" font-family="Noto Sans Devanagari, Poppins, sans-serif" font-weight="500" font-size="34.6" fill="#5a5750">Good design is honest — calm space, strong hierarchy.</text>
+<rect x="80.7" y="1132.2" width="431.8" height="87.0" rx="43.5" fill="#bc5631"/>
+<text x="80.7" y="1175.7" text-anchor="start" dominant-baseline="central" font-family="Noto Sans Devanagari, Poppins, sans-serif" font-weight="700" font-size="28.1" fill="#f7f4ed">STUDIO NEPAL</text>
 </svg>
