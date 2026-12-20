@@ -1,12 +1,13 @@
 // NepMatte v2 web demo - fully on-device (ONNX Runtime Web: WebGPU if available, else WASM/SIMD/threads).
 // Mirrors nepmatte/infer.py: letterbox -> model -> crop -> upsample -> Blur-Fusion foreground -> flat colour -> optional ID crop.
 import * as ort from "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.webgpu.min.mjs";
+import { MAX_WORK_SIDE, decodeBoundedImage } from "./image-guard.js";
 
 ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/";
 ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
 
 const $ = (id) => document.getElementById(id);
-const MAX_SIDE = 1600; // process at most this many px on the long side (keeps Blur-Fusion fast on phones)
+const MAX_SIDE = MAX_WORK_SIDE; // process at most this many px on the long side (keeps Blur-Fusion fast on phones)
 
 // NepMatte v2 family; availability + metrics come from models/manifest.json.
 const FAMILY = [
@@ -119,6 +120,7 @@ export async function matte(img) {
   const alpha = new Float32Array(img.width * img.height), ad = fg.getImageData(0, 0, img.width, img.height).data;
   for (let i = 0; i < alpha.length; i++) alpha[i] = ad[4 * i + 3] / 255;
   const rawAlpha = new Float32Array(alpha);
+  if (last?.img && last.img !== img && typeof last.img.close === "function") last.img.close();
   last = { img, rawAlpha, alpha, edits: null, undoStack: [], ms: performance.now() - t0, model_ms: tModel };
   return last;
 }
@@ -349,21 +351,44 @@ async function render(recompute = true) {
 }
 
 async function run(bmp) {
-  if (!session) { pending = bmp; toast("Pick a model first (it will run as soon as it loads)"); return; }
+  if (!session) {
+    if (pending && pending !== bmp && typeof pending.close === "function") pending.close();
+    pending = bmp;
+    toast("Pick a model first (it will run as soon as it loads)");
+    return;
+  }
   pending = null; status("matting…");
   const s = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
   let src = bmp;
-  if (s < 1) { const c = new OffscreenCanvas(Math.round(bmp.width * s), Math.round(bmp.height * s)); const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(bmp, 0, 0, c.width, c.height); src = await createImageBitmap(c); }
+  if (s < 1) {
+    const c = new OffscreenCanvas(Math.max(1, Math.round(bmp.width * s)), Math.max(1, Math.round(bmp.height * s)));
+    const g = c.getContext("2d");
+    g.imageSmoothingQuality = "high";
+    g.drawImage(bmp, 0, 0, c.width, c.height);
+    if (typeof bmp.close === "function") bmp.close();
+    src = await createImageBitmap(c);
+  }
   await new Promise((r) => setTimeout(r, 20));
   await matte(src); await render();
 }
 
 async function onFile(f) {
   if (!f) return;
-  const bmp = await createImageBitmap(f, { imageOrientation: "from-image" });
+  let bmp;
+  try {
+    bmp = await decodeBoundedImage(f, { maxWorkSide: MAX_SIDE });
+  } catch (err) {
+    toast(err?.message || "Could not load image.");
+    return;
+  }
   if (!session) {
     const first = FAMILY.find((x) => entry(x.id) && fileFor(entry(x.id)) && x.fam === fam) || FAMILY.find((x) => entry(x.id) && fileFor(entry(x.id)));
-    if (!first) { toast("No model is published yet."); return; }
+    if (!first) {
+      if (typeof bmp.close === "function") bmp.close();
+      toast("No model is published yet.");
+      return;
+    }
+    if (pending && pending !== bmp && typeof pending.close === "function") pending.close();
     pending = bmp; await selectModel(first.id); return;
   }
   await run(bmp);
