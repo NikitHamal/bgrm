@@ -3,226 +3,746 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>NepCanvas · on-device Nepali poster &amp; thumbnail studio</title>
-<meta name="description" content="NepCanvas: sub-50 MB on-device Nepali social/festival poster & thumbnail engine with NepMatte cutout integration, Devanagari typography, and editable exports." />
+<title>NepCanvas Studio · On-Device Nepali Poster &amp; Thumbnail Designer</title>
+<meta name="description" content="NepCanvas Studio: sub-50 MB on-device Nepali social & festival poster designer with Material 3 Expressive, Anthropic editorial warmth, NepMatte cutouts, and editable PNG/SVG exports." />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700;800&family=Noto+Serif+Devanagari:wght@600;700&family=Playfair+Display:wght@600;700&family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="m3.css" />
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700;800&family=Noto+Serif+Devanagari:wght@600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet" />
 <style>
-  .studio { display: grid; grid-template-columns: 390px minmax(0, 1fr); gap: 20px; align-items: start; }
-  @media (max-width: 960px) { .studio { grid-template-columns: 1fr; } }
-  .field { display: flex; flex-direction: column; gap: 5px; }
-  .field label { font-size: .74rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--md-sys-color-on-surface-variant); }
-  .field input[type="text"], .field textarea, .field select {
-    width: 100%; font: inherit; padding: 9px 12px; border-radius: 12px;
-    border: 1px solid var(--md-sys-color-outline-variant);
-    background: var(--md-sys-color-surface-container-lowest); color: var(--md-sys-color-on-surface);
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f4f0;
+    --panel: #ffffff;
+    --panel-subtle: #faf8f5;
+    --stage: #ece8e1;
+    --stage-dot: rgba(25, 24, 22, 0.08);
+    --ink: #191816;
+    --ink-muted: #686259;
+    --border: rgba(25, 24, 22, 0.10);
+    --border-strong: rgba(25, 24, 22, 0.18);
+    --accent: #c94a38;
+    --accent-soft: rgba(201, 74, 56, 0.11);
+    --accent-ink: #ffffff;
+    --ok-bg: #e7f6ec;
+    --ok-ink: #166534;
+    --warn-bg: #fef3c7;
+    --warn-ink: #92400e;
+    --shadow-sm: 0 1px 2px rgba(0,0,0,0.05);
+    --shadow-lg: 0 22px 54px rgba(18, 16, 14, 0.16), 0 4px 14px rgba(18, 16, 14, 0.07);
+    --r-sm: 10px;
+    --r-md: 14px;
+    --r-lg: 18px;
+    --ease: cubic-bezier(0.2, 0, 0, 1);
   }
-  .field textarea { resize: vertical; min-height: 54px; }
-  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .canvas-wrap {
-    position: relative; width: 100%; min-height: 460px; display: grid; place-items: center;
-    background: radial-gradient(circle at 20% 20%, color-mix(in srgb, var(--md-sys-color-primary) 7%, transparent), transparent 60%),
-                var(--md-sys-color-surface-container);
-    border-radius: var(--r-l); padding: 18px; overflow: hidden;
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121113;
+      --panel: #19181b;
+      --panel-subtle: #201f23;
+      --stage: #0e0d10;
+      --stage-dot: rgba(255, 255, 255, 0.06);
+      --ink: #f3f0ea;
+      --ink-muted: #9f988f;
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.18);
+      --accent: #e06d58;
+      --accent-soft: rgba(224, 109, 88, 0.16);
+      --accent-ink: #160c0a;
+      --ok-bg: rgba(34, 197, 94, 0.15);
+      --ok-ink: #86efac;
+      --warn-bg: rgba(245, 158, 11, 0.16);
+      --warn-ink: #fcd34d;
+      --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.55);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: "Inter", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
+    font-size: 13.5px;
+    line-height: 1.45;
+    background: var(--bg);
+    color: var(--ink);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  @media (max-width: 1040px) {
+    body { overflow: auto; height: auto; }
+  }
+
+  /* ---- Top Studio Bar ---- */
+  .topbar {
+    height: 56px;
+    flex: 0 0 56px;
+    padding: 0 18px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    z-index: 20;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-decoration: none;
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 0.98rem;
+    letter-spacing: -0.01em;
+  }
+  .brand-mark {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    background: var(--accent);
+    color: var(--accent-ink);
+    display: grid;
+    place-items: center;
+    font-family: "Noto Sans Devanagari", sans-serif;
+    font-weight: 800;
+    font-size: 0.95rem;
+  }
+  .brand-tag {
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--panel-subtle);
+    border: 1px solid var(--border);
+    color: var(--ink-muted);
+  }
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 6px;
+  }
+  .nav-links a {
+    padding: 6px 11px;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--ink-muted);
+    text-decoration: none;
+    transition: background .15s var(--ease), color .15s var(--ease);
+  }
+  .nav-links a:hover { background: var(--panel-subtle); color: var(--ink); }
+  .nav-links a.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+  .fmt-seg {
+    margin: 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 999px;
+    background: var(--panel-subtle);
+    border: 1px solid var(--border);
+  }
+  .fmt-seg button {
+    border: 0;
+    background: transparent;
+    color: var(--ink-muted);
+    font: inherit;
+    font-size: 0.76rem;
+    font-weight: 500;
+    padding: 5px 11px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all .15s var(--ease);
+  }
+  .fmt-seg button:hover { color: var(--ink); }
+  .fmt-seg button.sel {
+    background: var(--panel);
+    color: var(--ink);
+    font-weight: 600;
+    box-shadow: var(--shadow-sm);
+  }
+
+  .top-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .btn {
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: var(--panel);
+    color: var(--ink);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: all .15s var(--ease);
+    white-space: nowrap;
+  }
+  .btn:hover { background: var(--panel-subtle); border-color: var(--ink-muted); }
+  .btn:active { transform: scale(0.98); }
+  .btn.primary {
+    background: var(--accent);
+    color: var(--accent-ink);
+    border-color: transparent;
+  }
+  .btn.primary:hover { filter: brightness(1.06); }
+  .btn.soft {
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-color: transparent;
+  }
+  .btn.sm { height: 29px; padding: 0 11px; font-size: 0.74rem; }
+
+  @media (max-width: 1120px) {
+    .fmt-seg { display: none; }
+  }
+  @media (max-width: 720px) {
+    .topbar { flex-wrap: wrap; height: auto; padding: 10px 12px; }
+    .nav-links { display: none; }
+  }
+
+  /* ---- 3-Column Workspace ---- */
+  .workspace {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 316px minmax(0, 1fr) 268px;
+  }
+  @media (max-width: 1040px) {
+    .workspace { grid-template-columns: 1fr; }
+  }
+
+  .rail {
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .inspector {
+    background: var(--panel);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 16px;
+    gap: 18px;
+  }
+  @media (max-width: 1040px) {
+    .rail { border-right: 0; border-bottom: 1px solid var(--border); }
+    .inspector { border-left: 0; border-top: 1px solid var(--border); }
+  }
+
+  .rail-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    padding: 10px 12px 0;
+    gap: 4px;
+    border-bottom: 1px solid var(--border);
+  }
+  .rail-tabs button {
+    border: 0;
+    background: transparent;
+    color: var(--ink-muted);
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    padding: 8px 6px 10px;
+    border-bottom: 2px solid transparent;
+    cursor: pointer;
+    transition: all .15s var(--ease);
+  }
+  .rail-tabs button.active {
+    color: var(--ink);
+    border-bottom-color: var(--accent);
+  }
+  .rail-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px;
+  }
+  .tab-pane { display: none; flex-direction: column; gap: 16px; }
+  .tab-pane.active { display: flex; }
+
+  .sec-title {
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+    margin: 0 0 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--ink-muted);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .field input[type="text"],
+  .field textarea,
+  .field select {
+    width: 100%;
+    font: inherit;
+    font-size: 0.84rem;
+    padding: 8px 11px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--border-strong);
+    background: var(--panel-subtle);
+    color: var(--ink);
+    outline: none;
+    transition: border-color .15s var(--ease), background .15s var(--ease);
+  }
+  .field input[type="text"]:focus,
+  .field textarea:focus,
+  .field select:focus {
+    border-color: var(--accent);
+    background: var(--panel);
+  }
+  .field textarea { resize: vertical; min-height: 58px; }
+  .deva { font-family: "Noto Sans Devanagari", "Inter", sans-serif; }
+
+  /* Aesthetic signature cards */
+  .preset-cards {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .preset-card {
+    text-align: left;
+    padding: 10px 12px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--border);
+    background: var(--panel-subtle);
+    color: var(--ink);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    transition: all .15s var(--ease);
+  }
+  .preset-card:hover { border-color: var(--border-strong); }
+  .preset-card.sel {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .swatch-dot {
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
+    flex: 0 0 28px;
+    border: 1px solid rgba(0,0,0,0.08);
+  }
+  .preset-card strong { display: block; font-size: 0.82rem; font-weight: 600; }
+  .preset-card span { display: block; font-size: 0.72rem; color: var(--ink-muted); }
+
+  /* Photo dropzone */
+  .dropzone {
+    border: 1.5px dashed var(--border-strong);
+    border-radius: var(--r-md);
+    padding: 20px 14px;
+    text-align: center;
+    background: var(--panel-subtle);
+    cursor: pointer;
+    transition: border-color .15s var(--ease), background .15s var(--ease);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+  .dropzone:hover { border-color: var(--accent); background: var(--accent-soft); }
+  .dropzone strong { font-size: 0.84rem; }
+  .dropzone span { font-size: 0.74rem; color: var(--ink-muted); }
+
+  /* ---- Center Interactive Stage ---- */
+  .stage {
+    position: relative;
+    background-color: var(--stage);
+    background-image: radial-gradient(var(--stage-dot) 1.2px, transparent 1.2px);
+    background-size: 20px 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 28px 74px;
+    min-height: 520px;
+    overflow: hidden;
   }
   #posterCanvas {
-    max-width: 100%; max-height: 76vh; width: auto; height: auto; border-radius: 14px;
-    box-shadow: 0 18px 48px rgba(0,0,0,.28); cursor: grab; touch-action: none;
+    max-width: 100%;
+    max-height: calc(100dvh - 160px);
+    width: auto;
+    height: auto;
+    border-radius: 14px;
+    box-shadow: var(--shadow-lg);
+    cursor: grab;
+    touch-action: none;
+    background: #1a181c;
   }
   #posterCanvas:active { cursor: grabbing; }
-  .pal-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .pal-chip { display: flex; align-items: center; gap: 6px; padding: 4px 10px 4px 6px; border-radius: 999px;
-    background: var(--md-sys-color-surface-container); border: 1px solid var(--md-sys-color-outline-variant); font-size: .75rem; }
-  .pal-chip input[type="color"] { width: 22px; height: 22px; border: 0; background: none; padding: 0; cursor: pointer; border-radius: 50%; }
-  .pills { display: flex; flex-wrap: wrap; gap: 6px; }
-  .pill { font: inherit; font-size: .78rem; padding: 5px 11px; border-radius: 999px; cursor: pointer;
-    border: 1px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface-container-lowest);
-    color: var(--md-sys-color-on-surface); transition: all .15s var(--ease); }
-  .pill.sel { background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); border-color: transparent; }
-  .hint { font-size: .78rem; color: var(--md-sys-color-on-surface-variant); }
-  .meta-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .deva { font-family: "Noto Sans Devanagari", "Poppins", sans-serif; }
+
+  .stage-dock {
+    position: absolute;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--panel) 92%, transparent);
+    backdrop-filter: blur(14px);
+    border: 1px solid var(--border);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.12);
+    max-width: calc(100% - 24px);
+    overflow-x: auto;
+  }
+  .pill-badge {
+    font-size: 0.73rem;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--panel-subtle);
+    color: var(--ink-muted);
+    white-space: nowrap;
+  }
+  .pill-badge.ok { background: var(--ok-bg); color: var(--ok-ink); }
+  .pill-badge.warn { background: var(--warn-bg); color: var(--warn-ink); }
+  .divider { width: 1px; height: 18px; background: var(--border); flex: 0 0 1px; }
+
+  /* ---- Right Inspector ---- */
+  .pal-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+  .pal-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--border);
+    background: var(--panel-subtle);
+  }
+  .pal-item input[type="color"] {
+    width: 24px;
+    height: 24px;
+    border: 0;
+    padding: 0;
+    background: none;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .pal-meta { min-width: 0; }
+  .pal-meta b { display: block; font-size: 0.72rem; font-weight: 600; }
+  .pal-meta code { font-size: 0.68rem; color: var(--ink-muted); text-transform: uppercase; }
+
+  .layer-box {
+    padding: 12px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--border);
+    background: var(--panel-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .align-seg {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+  }
+  .align-seg button {
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--ink-muted);
+    border-radius: 8px;
+    padding: 5px;
+    font: inherit;
+    font-size: 0.73rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .align-seg button.sel {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.8rem;
+    color: var(--ink);
+  }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+  .hint-note {
+    font-size: 0.74rem;
+    color: var(--ink-muted);
+    line-height: 1.45;
+  }
+
+  /* Toast */
+  .snack {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    padding: 10px 16px;
+    border-radius: 12px;
+    background: var(--ink);
+    color: var(--bg);
+    font-size: 0.8rem;
+    font-weight: 500;
+    opacity: 0;
+    transform: translateY(10px);
+    pointer-events: none;
+    transition: all .2s var(--ease);
+    z-index: 60;
+  }
+  .snack.show { opacity: 1; transform: translateY(0); }
 </style>
 </head>
 <body>
-<header class="appbar">
-  <div class="brand"><div class="logo">न</div><span>NepCanvas <span class="sub muted" style="font-weight:400;font-size:.8rem">design · bgrm</span></span></div>
-  <div class="spacer"></div>
-  <nav class="nav">
+
+<header class="topbar">
+  <a class="brand" href="design.html">
+    <span class="brand-mark">न</span>
+    <span>NepCanvas</span>
+    <span class="brand-tag">Studio</span>
+  </a>
+  <nav class="nav-links">
     <a href="index.html">NepMatte</a>
     <a class="active" href="design.html">Design Studio</a>
     <a href="https://github.com/NikitHamal/bgrm" target="_blank" rel="noopener">GitHub</a>
   </nav>
+
+  <div class="fmt-seg" id="fmtSeg" role="tablist" aria-label="Aspect Ratio">
+    <button data-fmt="ig_post_4x5" class="sel">4:5 Post</button>
+    <button data-fmt="ig_square_1x1">1:1 Square</button>
+    <button data-fmt="story_9x16">9:16 Story</button>
+    <button data-fmt="yt_thumb_16x9">16:9 Thumb</button>
+    <button data-fmt="fb_banner_16x9">Banner</button>
+  </div>
+
+  <div class="top-actions">
+    <button class="btn soft" id="btnShuffleTop" title="Generate new layout variation">↻ Shuffle</button>
+    <button class="btn" id="btnExportSvg">SVG</button>
+    <button class="btn primary" id="btnExportPng">Export PNG</button>
+  </div>
 </header>
 
-<main>
-  <section class="hero" style="padding-bottom:18px">
-    <span class="chip badge ok" style="width:fit-content"><span class="dot"></span>&nbsp;Sub-50 MB ONNX · 100% on-device · Devanagari-native</span>
-    <h1 class="display">Modern Nepali posters,<br /><span class="accent">designed &amp; editable</span> in your browser.</h1>
-    <p class="muted">NepCanvas pairs a compact visual-layout-palette-typography transformer with <b>NepMatte</b> subject cutouts and a deterministic grid, Devanagari headroom &amp; WCAG contrast rectifier. Drop a portrait, pick a Nepali festival or social format, shuffle layouts, drag any element, and export crisp PNG or editable SVG.</p>
-  </section>
+<div class="workspace">
+  <!-- LEFT CONTROL RAIL -->
+  <aside class="rail">
+    <div class="rail-tabs" id="railTabs">
+      <button data-tab="content" class="active">Content</button>
+      <button data-tab="style">Style</button>
+      <button data-tab="photo">Photo</button>
+    </div>
 
-  <section class="studio">
-    <!-- Left controls -->
-    <div class="col">
-      <div class="card elevated col">
-        <div class="row">
-          <h2 class="title">1 · Engine &amp; Occasion</h2>
-          <span class="spacer"></span>
-          <span id="ncBackend" class="chip badge">loading…</span>
-        </div>
-        <div class="two">
-          <div class="field">
-            <label for="modelSel">NepCanvas Model</label>
-            <select id="modelSel">
-              <option value="nepcanvas_s1">NepCanvas S1 (~13 MB FP16)</option>
-              <option value="nepcanvas_l1">NepCanvas L1 (~36 MB FP16)</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="fmtSel">Format / Ratio</label>
-            <select id="fmtSel">
-              <option value="ig_post_4x5">Instagram Post (4:5)</option>
-              <option value="ig_square_1x1">Instagram Square (1:1)</option>
-              <option value="story_9x16">Story / Reel (9:16)</option>
-              <option value="yt_thumb_16x9">YouTube Thumbnail (16:9)</option>
-              <option value="fb_banner_16x9">Facebook Banner (16:9)</option>
-            </select>
-          </div>
+    <div class="rail-body">
+      <!-- CONTENT TAB -->
+      <section class="tab-pane active" data-pane="content">
+        <div class="field">
+          <label for="occasionSel">
+            <span>Occasion &amp; Template</span>
+            <button type="button" class="btn sm" id="btnLangToggle">नेपाली / EN</button>
+          </label>
+          <select id="occasionSel"></select>
         </div>
 
         <div class="field">
-          <label>Occasion Preset</label>
-          <div class="pills" id="occPills"></div>
+          <label for="fmtSelMobile">Canvas Format</label>
+          <select id="fmtSelMobile">
+            <option value="ig_post_4x5">Instagram Post (4:5 · 1080×1350)</option>
+            <option value="ig_square_1x1">Square Post (1:1 · 1080×1080)</option>
+            <option value="story_9x16">Story / Reels (9:16 · 1080×1920)</option>
+            <option value="yt_thumb_16x9">YouTube Thumbnail (16:9 · 1280×720)</option>
+            <option value="fb_banner_16x9">Facebook Banner (16:9 · 1600×900)</option>
+          </select>
         </div>
 
-        <div class="two">
-          <div class="field">
-            <label for="moodSel">Aesthetic Mood</label>
-            <select id="moodSel">
-              <option value="m3_expressive">Material 3 Expressive</option>
-              <option value="anthropic_editorial">Anthropic Editorial Warmth</option>
-              <option value="festive_luxury">Festive Luxury</option>
-              <option value="modern_minimal">Modern Minimal</option>
-              <option value="editorial_bold">Editorial Bold</option>
-              <option value="warm_heritage">Warm Heritage</option>
-              <option value="dark_neon">Dark Neon</option>
-              <option value="kinetic_pop">Kinetic Pop</option>
-              <option value="clean_glass">Clean Glass</option>
-              <option value="brutalist_zine">Brutalist Zine</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="harmSel">Color Harmony</label>
-            <select id="harmSel">
-              <option value="auto_harmonize">Auto Harmonize</option>
-              <option value="m3_tonal_expressive">M3 Tonal Expressive</option>
-              <option value="warm_editorial">Warm Editorial (Linen &amp; Clay)</option>
-              <option value="vibrant_festive">Vibrant Festive</option>
-              <option value="dark_luxury">Dark Luxury</option>
-              <option value="light_airy">Light Airy</option>
-            </select>
-          </div>
-        </div>
-
-        <div id="ncLoad" class="lp indet" style="visibility:hidden"><i></i></div>
-      </div>
-
-      <div class="card outlined col">
-        <div class="row">
-          <h2 class="title">2 · Copy (नेपाली / English)</h2>
-          <span class="spacer"></span>
-          <button class="btn tonal" id="btnSampleCopy" style="height:30px;padding:0 12px;font-size:.76rem">Swap Script</button>
-        </div>
-        <div class="field">
-          <label for="inKicker">Kicker Badge</label>
-          <input id="inKicker" class="deva" type="text" value="शुभकामना" />
-        </div>
         <div class="field">
           <label for="inHeadline">Headline</label>
           <textarea id="inHeadline" class="deva" rows="2">विजया दशमी २०८३</textarea>
         </div>
+
         <div class="field">
           <label for="inSub">Subheadline</label>
           <textarea id="inSub" class="deva" rows="2">सुख, शान्ति र समृद्धिको हार्दिक मंगलमय शुभकामना</textarea>
         </div>
-        <div class="two">
-          <div class="field">
-            <label for="inCta">CTA / Footer</label>
-            <input id="inCta" class="deva" type="text" value="नेपाल परिवार" />
-          </div>
-          <div class="field">
-            <label for="inMeta">Date / Brand Mark</label>
-            <input id="inMeta" class="deva" type="text" value="२०८३" />
-          </div>
-        </div>
-      </div>
 
-      <div class="card col">
-        <div class="row">
-          <h2 class="title">3 · Subject Photo (Optional)</h2>
-          <span class="spacer"></span>
-          <button class="btn outlined" id="btnClearPhoto" style="height:28px;padding:0 10px;font-size:.75rem;display:none">Remove</button>
-        </div>
         <div class="field">
-          <label for="subjModeSel">Subject Treatment</label>
-          <select id="subjModeSel">
-            <option value="none">Typographic / No Photo</option>
-            <option value="portrait_cutout">Portrait Cutout (Auto NepMatte)</option>
-            <option value="full_bleed_photo">Full-Bleed Photo + Scrim</option>
+          <label for="inKicker">Kicker Badge</label>
+          <input id="inKicker" class="deva" type="text" value="शुभकामना" />
+        </div>
+
+        <div class="field">
+          <label for="inCta">Footer / CTA Pill</label>
+          <input id="inCta" class="deva" type="text" value="नेपाल परिवार" />
+        </div>
+      </section>
+
+      <!-- STYLE TAB -->
+      <section class="tab-pane" data-pane="style">
+        <div>
+          <div class="sec-title">Signature Aesthetics</div>
+          <div class="preset-cards" id="presetCards">
+            <button type="button" class="preset-card sel" data-mood="m3_expressive" data-harm="m3_tonal_expressive">
+              <span class="swatch-dot" style="background:linear-gradient(135deg,#ffdadb,#b3002f)"></span>
+              <div><strong>Material 3 Expressive</strong><span>Tonal surfaces · pill shapes · vibrant harmony</span></div>
+            </button>
+            <button type="button" class="preset-card" data-mood="anthropic_editorial" data-harm="warm_editorial">
+              <span class="swatch-dot" style="background:linear-gradient(135deg,#f4efe6,#c96442)"></span>
+              <div><strong>Anthropic Editorial</strong><span>Warm linen · serif calm · hairline framing</span></div>
+            </button>
+            <button type="button" class="preset-card" data-mood="festive_luxury" data-harm="dark_luxury">
+              <span class="swatch-dot" style="background:linear-gradient(135deg,#2b1644,#ffb703)"></span>
+              <div><strong>Nepali Festive Luxury</strong><span>Rich jewel tones · warm gold accents</span></div>
+            </button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="moodSel">All Moods</label>
+          <select id="moodSel">
+            <option value="m3_expressive">Material 3 Expressive</option>
+            <option value="anthropic_editorial">Anthropic Editorial Warmth</option>
+            <option value="festive_luxury">Nepali Festive Luxury</option>
+            <option value="modern_minimal">Modern Minimal</option>
+            <option value="editorial_bold">Editorial Bold</option>
+            <option value="warm_heritage">Warm Heritage</option>
+            <option value="dark_neon">Dark Neon</option>
+            <option value="kinetic_pop">Kinetic Pop</option>
+            <option value="clean_glass">Clean Glass</option>
+            <option value="brutalist_zine">Brutalist Zine</option>
           </select>
         </div>
-        <label class="drop" id="photoDrop" style="padding:14px">
-          <input id="photoFile" type="file" accept="image/*" hidden />
-          <div style="font-size:1.4rem">🖼️</div>
-          <div class="title" style="font-size:.95rem">Drop or choose a portrait / photo</div>
-          <div class="hint">NepMatte v5 S1 removes the background locally in ~40 ms</div>
+
+        <div class="field">
+          <label for="harmSel">Color Harmony</label>
+          <select id="harmSel">
+            <option value="m3_tonal_expressive">M3 Tonal Expressive</option>
+            <option value="warm_editorial">Warm Editorial</option>
+            <option value="auto_harmonize">Auto Harmonize (Subject)</option>
+            <option value="vibrant_festive">Vibrant Festive</option>
+            <option value="dark_luxury">Dark Luxury</option>
+            <option value="light_airy">Light Airy</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="modelSel">
+            <span>Neural Engine</span>
+            <span id="ncBackend" class="pill-badge">checking…</span>
+          </label>
+          <select id="modelSel">
+            <option value="nepcanvas_s1">NepCanvas S1 (Fast · ~13 MB FP16)</option>
+            <option value="nepcanvas_l1">NepCanvas L1 (Studio · ~38 MB FP16)</option>
+          </select>
+        </div>
+
+        <label class="toggle-row">
+          <span>Auto-align &amp; WCAG AA rectifier</span>
+          <input type="checkbox" id="chkRectify" checked />
         </label>
-        <div id="matteStatus" class="hint"></div>
+      </section>
+
+      <!-- PHOTO TAB -->
+      <section class="tab-pane" data-pane="photo">
+        <label class="dropzone" id="dropZone">
+          <input id="photoInput" type="file" accept="image/*" hidden />
+          <strong>Drop a portrait or product photo</strong>
+          <span>NepMatte v5 S1 removes the background 100% locally in your browser</span>
+        </label>
+
+        <div id="matteStatus" class="hint-note">No photo uploaded — using pure typographic composition.</div>
+
+        <div class="field">
+          <label for="subjModeSel">Subject Placement</label>
+          <select id="subjModeSel">
+            <option value="none">Typographic Only (No Subject)</option>
+            <option value="portrait_cutout">NepMatte Cutout Integration</option>
+            <option value="full_bleed_photo">Full-Bleed Editorial Photo</option>
+          </select>
+        </div>
+
+        <button type="button" class="btn" id="btnClearPhoto" style="display:none;">Remove Photo</button>
+      </section>
+    </div>
+  </aside>
+
+  <!-- CENTER INTERACTIVE STAGE -->
+  <main class="stage">
+    <canvas id="posterCanvas" width="1080" height="1350"></canvas>
+
+    <div class="stage-dock">
+      <button type="button" class="btn sm soft" id="btnShuffle">↻ Shuffle</button>
+      <span class="pill-badge" id="statVar">#1 / 16</span>
+      <span class="divider"></span>
+      <button type="button" class="btn sm" id="btnGuides">Guides</button>
+      <button type="button" class="btn sm" id="btnReset">Reset</button>
+      <span class="divider"></span>
+      <span class="pill-badge ok" id="statContrast">WCAG —</span>
+      <span class="pill-badge" id="statTime">ready</span>
+    </div>
+  </main>
+
+  <!-- RIGHT INSPECTOR -->
+  <aside class="inspector">
+    <div>
+      <div class="sec-title">
+        <span>Color Palette</span>
+        <button type="button" class="btn sm" id="btnPaletteAuto">Re-harmonize</button>
+      </div>
+      <div class="pal-grid" id="palGrid"></div>
+    </div>
+
+    <div>
+      <div class="sec-title"><span>Selected Layer</span><span id="selLayerName">Headline</span></div>
+      <div class="layer-box">
+        <div class="field">
+          <label>Alignment</label>
+          <div class="align-seg" id="alignSeg">
+            <button type="button" data-align="0.05">Left</button>
+            <button type="button" data-align="0.50">Center</button>
+            <button type="button" data-align="0.95">Right</button>
+          </div>
+        </div>
+        <div class="field">
+          <label><span>Scale</span><span id="scaleVal">100%</span></label>
+          <input type="range" id="layerScale" min="0.1" max="1.0" step="0.02" value="0.72" />
+        </div>
+        <label class="toggle-row">
+          <span>Visible</span>
+          <input type="checkbox" id="layerVisible" checked />
+        </label>
       </div>
     </div>
 
-    <!-- Right stage -->
-    <div class="col">
-      <div class="card elevated col">
-        <div class="row" style="gap:8px">
-          <button class="btn filled" id="btnGenerate">✨ Generate</button>
-          <button class="btn tonal" id="btnShuffle">🎲 Shuffle Layout</button>
-          <label class="switch" style="font-size:.82rem;margin-left:4px"><input id="chkRectify" type="checkbox" checked /> Rectifier (WCAG + Grid)</label>
-          <span class="spacer"></span>
-          <button class="btn outlined" id="btnExportSvg">SVG</button>
-          <button class="btn filled" id="btnExportPng">Export PNG</button>
-        </div>
-
-        <div class="meta-bar">
-          <span id="statTime" class="chip badge">—</span>
-          <span id="statContrast" class="chip badge ok">WCAG —</span>
-          <span id="statVar" class="chip badge">variation #1</span>
-          <span class="hint">Tip: drag any text or subject directly on the poster to fine-tune.</span>
-        </div>
-
-        <div class="canvas-wrap">
-          <canvas id="posterCanvas" width="1080" height="1350"></canvas>
-        </div>
-
-        <div class="col" style="gap:6px">
-          <div class="label">Live Harmonized Palette (click any swatch to tweak)</div>
-          <div class="pal-row" id="palRow"></div>
-        </div>
-      </div>
-
-      <div class="card tonal">
-        <h3 class="title">How NepCanvas works on-device</h3>
-        <p style="margin:6px 0 0">A single sub-50 MB ONNX network jointly encodes your subject cutout (or blank canvas), Nepali occasion, aspect ratio, mood, and Devanagari copy stats to predict coupled layout boxes, layer hierarchy, 6-role color palette, and global styling. A deterministic rectifier then snaps alignments to a 12-column grid, protects Devanagari matra headroom, resolves overlaps, and guarantees WCAG AA contrast.</p>
-      </div>
+    <div class="hint-note">
+      <strong>Direct editing:</strong> Click any text block or subject cutout on the canvas to select it, then drag freely. All inference, NepMatte cutouts, and PNG/SVG exports stay 100% on your device.
     </div>
-  </section>
+  </aside>
+</div>
 
-  <div class="footer">Made in Nepal 🇳🇵 · <a href="index.html">NepMatte Background Removal</a> · <a href="https://github.com/NikitHamal/bgrm" target="_blank" rel="noopener">source &amp; training code</a></div>
-</main>
-<div id="snack"></div>
+<div id="snack" class="snack"></div>
 <script type="module" src="design.js"></script>
 </body>
 </html>
