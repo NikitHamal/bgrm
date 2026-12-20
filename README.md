@@ -19,7 +19,16 @@ Measured so far (random weights, ONNX Runtime CPU, server-class x86 core - speed
 | l0 | 178 | 58 | 28.6 |
 | l1 | 388 | 120 | 115.9 |
 
-**Live demo (in-browser, M3 design, Poppins):** https://nikithamal.github.io/bgrm/ · **Live training dashboard:** https://nikithamal.github.io/bgrm/live.html
+**Live demo (in-browser, M3 design, Poppins):** https://nikithamal.github.io/bgrm/ · **NepCanvas Design Studio:** https://nikithamal.github.io/bgrm/design.html · **Live training dashboard:** https://nikithamal.github.io/bgrm/live.html
+
+## NepCanvas — sub-50 MB Nepali poster & thumbnail engine
+
+Alongside NepMatte, this repo includes **NepCanvas** (`nepcanvas/` + `design.html`), a sub-50 MB on-device graphic design engine for modern Nepali festival/social posters and thumbnails:
+
+- **Coupled architecture (`nepcanvas/model.py`):** Jointly encodes a 128×128 subject RGBA cutout (from NepMatte), Nepali occasion (12 presets: Dashain, Tihar, Holi, Teej, New Year, Lhosar, Buddha Jayanti, Sale/Offer, Event/Concert, YouTube Thumbnail, School Notice, Editorial Quote), format (4:5, 1:1, 9:16, 16:9), aesthetic mood (including **Material 3 Expressive** and **Anthropic Editorial Warmth**), and Devanagari/English copy statistics.
+- **Teacher-student distillation:** Trained via a 118M-parameter teacher on RTX PRO 6000 Blackwell and distilled into browser-ready **NepCanvas S1** (~13 MB FP16) and **NepCanvas L1** (~38 MB FP16) ONNX models.
+- **Deterministic aesthetic rectifier (`nepcanvas/rectifier.py`):** Enforces 12-column grid alignment, Devanagari matra/shirorekha vertical headroom, text non-overlap, and WCAG AA/AAA contrast guarantees.
+- **Browser studio (`design.html`):** Runs 100% locally via ONNX Runtime Web (WebGPU/WASM) with built-in NepMatte v5 S1 portrait cutout, interactive canvas dragging, live palette tweaking, and PNG + editable SVG export.
 
 ## Honest status
 

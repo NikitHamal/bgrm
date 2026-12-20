@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>NepCanvas · on-device Nepali poster &amp; thumbnail studio</title>
+<meta name="description" content="NepCanvas: sub-50 MB on-device Nepali social/festival poster & thumbnail engine with NepMatte cutout integration, Devanagari typography, and editable exports." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700;800&family=Noto+Serif+Devanagari:wght@600;700&family=Playfair+Display:wght@600;700&family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="m3.css" />
+<style>
+  .studio { display: grid; grid-template-columns: 390px minmax(0, 1fr); gap: 20px; align-items: start; }
+  @media (max-width: 960px) { .studio { grid-template-columns: 1fr; } }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field label { font-size: .74rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--md-sys-color-on-surface-variant); }
+  .field input[type="text"], .field textarea, .field select {
+    width: 100%; font: inherit; padding: 9px 12px; border-radius: 12px;
+    border: 1px solid var(--md-sys-color-outline-variant);
+    background: var(--md-sys-color-surface-container-lowest); color: var(--md-sys-color-on-surface);
+  }
+  .field textarea { resize: vertical; min-height: 54px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .canvas-wrap {
+    position: relative; width: 100%; min-height: 460px; display: grid; place-items: center;
+    background: radial-gradient(circle at 20% 20%, color-mix(in srgb, var(--md-sys-color-primary) 7%, transparent), transparent 60%),
+                var(--md-sys-color-surface-container);
+    border-radius: var(--r-l); padding: 18px; overflow: hidden;
+  }
+  #posterCanvas {
+    max-width: 100%; max-height: 76vh; width: auto; height: auto; border-radius: 14px;
+    box-shadow: 0 18px 48px rgba(0,0,0,.28); cursor: grab; touch-action: none;
+  }
+  #posterCanvas:active { cursor: grabbing; }
+  .pal-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .pal-chip { display: flex; align-items: center; gap: 6px; padding: 4px 10px 4px 6px; border-radius: 999px;
+    background: var(--md-sys-color-surface-container); border: 1px solid var(--md-sys-color-outline-variant); font-size: .75rem; }
+  .pal-chip input[type="color"] { width: 22px; height: 22px; border: 0; background: none; padding: 0; cursor: pointer; border-radius: 50%; }
+  .pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pill { font: inherit; font-size: .78rem; padding: 5px 11px; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface-container-lowest);
+    color: var(--md-sys-color-on-surface); transition: all .15s var(--ease); }
+  .pill.sel { background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); border-color: transparent; }
+  .hint { font-size: .78rem; color: var(--md-sys-color-on-surface-variant); }
+  .meta-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .deva { font-family: "Noto Sans Devanagari", "Poppins", sans-serif; }
+</style>
+</head>
+<body>
+<header class="appbar">
+  <div class="brand"><div class="logo">न</div><span>NepCanvas <span class="sub muted" style="font-weight:400;font-size:.8rem">design · bgrm</span></span></div>
+  <div class="spacer"></div>
+  <nav class="nav">
+    <a href="index.html">NepMatte</a>
+    <a class="active" href="design.html">Design Studio</a>
+    <a href="nepcanvas-live.html">Live Training</a>
+    <a href="https://github.com/NikitHamal/bgrm" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+</header>
+
+<main>
+  <section class="hero" style="padding-bottom:18px">
+    <span class="chip badge ok" style="width:fit-content"><span class="dot"></span>&nbsp;Sub-50 MB ONNX · 100% on-device · Devanagari-native</span>
+    <h1 class="display">Modern Nepali posters,<br /><span class="accent">designed &amp; editable</span> in your browser.</h1>
+    <p class="muted">NepCanvas pairs a compact visual-layout-palette-typography transformer with <b>NepMatte</b> subject cutouts and a deterministic grid, Devanagari headroom &amp; WCAG contrast rectifier. Drop a portrait, pick a Nepali festival or social format, shuffle layouts, drag any element, and export crisp PNG or editable SVG.</p>
+  </section>
+
+  <section class="studio">
+    <!-- Left controls -->
+    <div class="col">
+      <div class="card elevated col">
+        <div class="row">
+          <h2 class="title">1 · Engine &amp; Occasion</h2>
+          <span class="spacer"></span>
+          <span id="ncBackend" class="chip badge">loading…</span>
+        </div>
+        <div class="two">
+          <div class="field">
+            <label for="modelSel">NepCanvas Model</label>
+            <select id="modelSel">
+              <option value="nepcanvas_s1">NepCanvas S1 (~13 MB FP16)</option>
+              <option value="nepcanvas_l1">NepCanvas L1 (~36 MB FP16)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="fmtSel">Format / Ratio</label>
+            <select id="fmtSel">
+              <option value="ig_post_4x5">Instagram Post (4:5)</option>
+              <option value="ig_square_1x1">Instagram Square (1:1)</option>
+              <option value="story_9x16">Story / Reel (9:16)</option>
+              <option value="yt_thumb_16x9">YouTube Thumbnail (16:9)</option>
+              <option value="fb_banner_16x9">Facebook Banner (16:9)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Occasion Preset</label>
+          <div class="pills" id="occPills"></div>
+        </div>
+
+        <div class="two">
+          <div class="field">
+            <label for="moodSel">Aesthetic Mood</label>
+            <select id="moodSel">
+              <option value="m3_expressive">Material 3 Expressive</option>
+              <option value="anthropic_editorial">Anthropic Editorial Warmth</option>
+              <option value="festive_luxury">Festive Luxury</option>
+              <option value="modern_minimal">Modern Minimal</option>
+              <option value="editorial_bold">Editorial Bold</option>
+              <option value="warm_heritage">Warm Heritage</option>
+              <option value="dark_neon">Dark Neon</option>
+              <option value="kinetic_pop">Kinetic Pop</option>
+              <option value="clean_glass">Clean Glass</option>
+              <option value="brutalist_zine">Brutalist Zine</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="harmSel">Color Harmony</label>
+            <select id="harmSel">
+              <option value="auto_harmonize">Auto Harmonize</option>
+              <option value="m3_tonal_expressive">M3 Tonal Expressive</option>
+              <option value="warm_editorial">Warm Editorial (Linen &amp; Clay)</option>
+              <option value="vibrant_festive">Vibrant Festive</option>
+              <option value="dark_luxury">Dark Luxury</option>
+              <option value="light_airy">Light Airy</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="ncLoad" class="lp indet" style="visibility:hidden"><i></i></div>
+      </div>
+
+      <div class="card outlined col">
+        <div class="row">
+          <h2 class="title">2 · Copy (नेपाली / English)</h2>
+          <span class="spacer"></span>
+          <button class="btn tonal" id="btnSampleCopy" style="height:30px;padding:0 12px;font-size:.76rem">Swap Script</button>
+        </div>
+        <div class="field">
+          <label for="inKicker">Kicker Badge</label>
+          <input id="inKicker" class="deva" type="text" value="शुभकामना" />
+        </div>
+        <div class="field">
+          <label for="inHeadline">Headline</label>
+          <textarea id="inHeadline" class="deva" rows="2">विजया दशमी २०८३</textarea>
+        </div>
+        <div class="field">
+          <label for="inSub">Subheadline</label>
+          <textarea id="inSub" class="deva" rows="2">सुख, शान्ति र समृद्धिको हार्दिक मंगलमय शुभकामना</textarea>
+        </div>
+        <div class="two">
+          <div class="field">
+            <label for="inCta">CTA / Footer</label>
+            <input id="inCta" class="deva" type="text" value="नेपाल परिवार" />
+          </div>
+          <div class="field">
+            <label for="inMeta">Date / Brand Mark</label>
+            <input id="inMeta" class="deva" type="text" value="२०८३" />
+          </div>
+        </div>
+      </div>
+
+      <div class="card col">
+        <div class="row">
+          <h2 class="title">3 · Subject Photo (Optional)</h2>
+          <span class="spacer"></span>
+          <button class="btn outlined" id="btnClearPhoto" style="height:28px;padding:0 10px;font-size:.75rem;display:none">Remove</button>
+        </div>
+        <div class="field">
+          <label for="subjModeSel">Subject Treatment</label>
+          <select id="subjModeSel">
+            <option value="none">Typographic / No Photo</option>
+            <option value="portrait_cutout">Portrait Cutout (Auto NepMatte)</option>
+            <option value="full_bleed_photo">Full-Bleed Photo + Scrim</option>
+          </select>
+        </div>
+        <label class="drop" id="photoDrop" style="padding:14px">
+          <input id="photoFile" type="file" accept="image/*" hidden />
+          <div style="font-size:1.4rem">🖼️</div>
+          <div class="title" style="font-size:.95rem">Drop or choose a portrait / photo</div>
+          <div class="hint">NepMatte v5 S1 removes the background locally in ~40 ms</div>
+        </label>
+        <div id="matteStatus" class="hint"></div>
+      </div>
+    </div>
+
+    <!-- Right stage -->
+    <div class="col">
+      <div class="card elevated col">
+        <div class="row" style="gap:8px">
+          <button class="btn filled" id="btnGenerate">✨ Generate</button>
+          <button class="btn tonal" id="btnShuffle">🎲 Shuffle Layout</button>
+          <label class="switch" style="font-size:.82rem;margin-left:4px"><input id="chkRectify" type="checkbox" checked /> Rectifier (WCAG + Grid)</label>
+          <span class="spacer"></span>
+          <button class="btn outlined" id="btnExportSvg">SVG</button>
+          <button class="btn filled" id="btnExportPng">Export PNG</button>
+        </div>
+
+        <div class="meta-bar">
+          <span id="statTime" class="chip badge">—</span>
+          <span id="statContrast" class="chip badge ok">WCAG —</span>
+          <span id="statVar" class="chip badge">variation #1</span>
+          <span class="hint">Tip: drag any text or subject directly on the poster to fine-tune.</span>
+        </div>
+
+        <div class="canvas-wrap">
+          <canvas id="posterCanvas" width="1080" height="1350"></canvas>
+        </div>
+
+        <div class="col" style="gap:6px">
+          <div class="label">Live Harmonized Palette (click any swatch to tweak)</div>
+          <div class="pal-row" id="palRow"></div>
+        </div>
+      </div>
+
+      <div class="card tonal">
+        <h3 class="title">How NepCanvas works on-device</h3>
+        <p style="margin:6px 0 0">A single sub-50 MB ONNX network jointly encodes your subject cutout (or blank canvas), Nepali occasion, aspect ratio, mood, and Devanagari copy stats to predict coupled layout boxes, layer hierarchy, 6-role color palette, and global styling. A deterministic rectifier then snaps alignments to a 12-column grid, protects Devanagari matra headroom, resolves overlaps, and guarantees WCAG AA contrast.</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="footer">Made in Nepal 🇳🇵 · <a href="index.html">NepMatte Background Removal</a> · <a href="https://github.com/NikitHamal/bgrm" target="_blank" rel="noopener">source &amp; training code</a></div>
+</main>
+<div id="snack"></div>
+<script type="module" src="design.js"></script>
+</body>
+</html>
