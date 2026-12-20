@@ -1,19 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080" width="1080" height="1080">
 <defs>
-<linearGradient id="bgGrad" gradientTransform="rotate(177.4 0.5 0.5)">
-<stop offset="0%" stop-color="#1bed27"/>
-<stop offset="100%" stop-color="#24ed35"/>
+<linearGradient id="bgGrad" gradientTransform="rotate(178.1 0.5 0.5)">
+<stop offset="0%" stop-color="#18ee22"/>
+<stop offset="100%" stop-color="#25ed39"/>
 </linearGradient>
 </defs>
 <rect width="1080" height="1080" fill="url(#bgGrad)"/>
-<rect x="214.7" y="155.1" width="645.0" height="645.6" rx="163.3" fill="#8f660c" fill-opacity="0.13"/>
-<rect x="65.7" y="96.9" width="953.0" height="908.4" rx="306.6" fill="#24ed35" fill-opacity="0.11"/>
-<rect x="37.8" y="38.4" width="1005.2" height="1004.3" rx="21.6" fill="none" stroke="#8f660c" stroke-width="2.5" stroke-opacity="0.17"/>
-<rect x="401.0" y="597.5" width="280.7" height="35.5" rx="4" fill="#8f660c" fill-opacity="0.9"/>
-<rect x="334.8" y="133.3" width="410.4" height="66.7" rx="33.3" fill="#8f660c"/>
-<text x="540.0" y="166.7" text-anchor="middle" dominant-baseline="central" font-family="Noto Sans Devanagari, Poppins, sans-serif" font-weight="700" font-size="28.1" fill="#1bed27">शुभ तिहार</text>
-<text x="540.0" y="461.7" text-anchor="middle" dominant-baseline="central" font-family="Noto Sans Devanagari, Poppins, sans-serif" font-weight="800" font-size="98.3" fill="#5a2b8c">शुभ दीपावली २०८३</text>
-<text x="540.0" y="685.1" text-anchor="middle" dominant-baseline="central" font-family="Noto Sans Devanagari, Poppins, sans-serif" font-weight="500" font-size="34.6" fill="#7239a4">उज्यालो, खुसी र समृद्धिको मंगलमय शुभकामना</text>
-<rect x="301.7" y="901.6" width="476.6" height="69.3" rx="34.6" fill="#8f660c"/>
-<text x="540.0" y="936.2" text-anchor="middle" dominant-baseline="central" font-family="Noto Sans Devanagari, Poppins, sans-serif" font-weight="700" font-size="28.1" fill="#1bed27">२०८३ साल</text>
+<rect x="215.4" y="152.5" width="649.5" height="649.7" rx="162.4" fill="#9a690e" fill-opacity="0.13"/>
+<rect x="65.1" y="97.3" width="953.9" height="905.1" rx="305.6" fill="#25ed39" fill-opacity="0.11"/>
+<rect x="38.0" y="38.2" width="1005.1" height="1004.0" rx="21.6" fill="none" stroke="#9a690e" stroke-width="2.5" stroke-opacity="0.17"/>
+<rect x="400.4" y="597.0" width="281.0" height="35.8" rx="4" fill="#9a690e" fill-opacity="0.9"/>
+<rect x="334.1" y="133.7" width="411.8" height="66.2" rx="33.1" fill="#9a690e"/>
+<text x="540.0" y="166.8" text-anchor="middle" dominant-baseline="central" font-family="Noto Sans Devanagari, Poppins, sans-serif" font-weight="700" font-size="28.1" fill="#18ee22">शुभ तिहार</text>
+<text x="540.0" y="462.2" text-anchor="middle" dominant-baseline="central" font-family="Noto Sans Devanagari, Poppins, sans-serif" font-weight="800" font-size="98.3" fill="#5b2b8d">शुभ दीपावली २०८३</text>
+<text x="540.0" y="685.2" text-anchor="middle" dominant-baseline="central" font-family="Noto Sans Devanagari, Poppins, sans-serif" font-weight="500" font-size="34.6" fill="#7339a6">उज्यालो, खुसी र समृद्धिको मंगलमय शुभकामना</text>
+<rect x="301.0" y="901.2" width="478.0" height="69.3" rx="34.6" fill="#9a690e"/>
+<text x="540.0" y="935.9" text-anchor="middle" dominant-baseline="central" font-family="Noto Sans Devanagari, Poppins, sans-serif" font-weight="700" font-size="28.1" fill="#18ee22">२०८३ साल</text>
 </svg>
