@@ -1,16 +1,16 @@
 {
-  "ts": 1797785734,
+  "ts": 1797785796,
   "gpu": {
     "name": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
-    "util_pct": 87,
+    "util_pct": 95,
     "mem_used_gb": 31.5,
     "mem_total_gb": 95.6,
-    "power_w": 312,
+    "power_w": 323,
     "temp_c": 49
   },
-  "plain_status": "Teaching the Master Designer (epoch 15/25)",
-  "overall_progress": 0.2571,
-  "eta_min": 33.1,
+  "plain_status": "Teaching the Master Designer (epoch 16/25)",
+  "overall_progress": 0.2743,
+  "eta_min": 32.3,
   "all_done": false,
   "stages": [
     {
@@ -18,7 +18,7 @@
       "title": "Master Designer (Teacher)",
       "subtitle": "118M params \u00b7 learns layout, color & typography",
       "target_epochs": 25,
-      "epochs_done": 15,
+      "epochs_done": 16,
       "status": "training",
       "history": [
         {
@@ -185,20 +185,31 @@
           "wcag_pct": 100.0,
           "overlap": 0.00014,
           "elapsed_s": 729.7
+        },
+        {
+          "epoch": 16,
+          "train_loss": 0.852,
+          "val_loss": 0.8495,
+          "miou": 0.7291,
+          "pres": 0.9837,
+          "pal_mae": 35.8,
+          "wcag_pct": 100.0,
+          "overlap": 0.00014,
+          "elapsed_s": 776.7
         }
       ],
-      "eta_min": 8.1,
-      "progress": 0.6,
+      "eta_min": 7.3,
+      "progress": 0.64,
       "latest": {
-        "epoch": 15,
-        "train_loss": 0.854,
-        "val_loss": 0.8497,
+        "epoch": 16,
+        "train_loss": 0.852,
+        "val_loss": 0.8495,
         "miou": 0.7291,
         "pres": 0.9837,
-        "pal_mae": 35.93,
+        "pal_mae": 35.8,
         "wcag_pct": 100.0,
         "overlap": 0.00014,
-        "elapsed_s": 729.7
+        "elapsed_s": 776.7
       }
     },
     {
@@ -228,7 +239,7 @@
   ],
   "samples": {
     "source_model": "Master Teacher",
-    "source_epoch": 15,
+    "source_epoch": 16,
     "files": [
       {
         "id": "dashain_m3",
@@ -260,7 +271,6 @@
     "items": []
   },
   "log_tail": [
-    "done: train=120000 val=6000 total=1821.0 MB in 25.5s",
     "=== STAGE 2: TEACHER (118M params, bs=512, lr=2.5e-4, 25 ep, bf16) ===",
     "[NepCanvas] preset=nepcanvas_teacher params=118.24M device=cuda amp=torch.bfloat16 bs=512 train=120000 val=6000",
     "ep=01/25 step=00234 train_loss=3.7159 val_loss=5.6728 mIoU=0.1556 pres=0.7522 palMAE=88.85 WCAG=0.0% ov=0.17854 (48.0s)",
@@ -277,6 +287,7 @@
     "ep=12/25 step=02808 train_loss=0.8598 val_loss=0.8511 mIoU=0.7288 pres=0.9837 palMAE=36.46 WCAG=100.0% ov=0.00014 (587.3s)",
     "ep=13/25 step=03042 train_loss=0.8578 val_loss=0.8502 mIoU=0.7291 pres=0.9837 palMAE=36.23 WCAG=100.0% ov=0.00014 (636.3s)",
     "ep=14/25 step=03276 train_loss=0.8562 val_loss=0.8500 mIoU=0.7290 pres=0.9837 palMAE=36.08 WCAG=100.0% ov=0.00014 (683.2s)",
-    "ep=15/25 step=03510 train_loss=0.8540 val_loss=0.8497 mIoU=0.7291 pres=0.9837 palMAE=35.93 WCAG=100.0% ov=0.00014 (729.7s)"
+    "ep=15/25 step=03510 train_loss=0.8540 val_loss=0.8497 mIoU=0.7291 pres=0.9837 palMAE=35.93 WCAG=100.0% ov=0.00014 (729.7s)",
+    "ep=16/25 step=03744 train_loss=0.8520 val_loss=0.8495 mIoU=0.7291 pres=0.9837 palMAE=35.80 WCAG=100.0% ov=0.00014 (776.7s)"
   ]
 }
