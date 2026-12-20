@@ -1,19 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350" width="1080" height="1350">
 <defs>
 <linearGradient id="bgGrad" gradientTransform="rotate(182.6 0.5 0.5)">
-<stop offset="0%" stop-color="#faf4f2"/>
-<stop offset="100%" stop-color="#f4dddd"/>
+<stop offset="0%" stop-color="#fbf6f4"/>
+<stop offset="100%" stop-color="#f5dcdd"/>
 </linearGradient>
 </defs>
 <rect width="1080" height="1350" fill="url(#bgGrad)"/>
-<rect x="226.8" y="198.9" width="644.1" height="806.2" rx="157.7" fill="#ac102c" fill-opacity="0.13"/>
-<rect x="64.3" y="119.7" width="952.8" height="1130.4" rx="300.8" fill="#f4dddd" fill-opacity="0.11"/>
-<rect x="38.2" y="44.1" width="1004.8" height="1262.3" rx="21.6" fill="none" stroke="#ac102c" stroke-width="2.5" stroke-opacity="0.17"/>
-<rect x="98.1" y="215.8" width="884.3" height="974.4" rx="106.1" fill="#fefffe" fill-opacity="0.75"/>
-<rect x="335.1" y="158.8" width="409.9" height="82.4" rx="41.2" fill="#ac102c"/>
-<text x="540.0" y="200.0" text-anchor="middle" dominant-baseline="central" font-family="Noto Sans Devanagari, Poppins, sans-serif" font-weight="700" font-size="28.1" fill="#faf4f2">दशैँ विशेष</text>
-<text x="540.0" y="576.9" text-anchor="middle" dominant-baseline="central" font-family="Noto Sans Devanagari, Poppins, sans-serif" font-weight="800" font-size="99.3" fill="#241615">विजया दशमी २०८३</text>
-<text x="540.0" y="856.5" text-anchor="middle" dominant-baseline="central" font-family="Noto Sans Devanagari, Poppins, sans-serif" font-weight="500" font-size="34.6" fill="#58403c">सुख, शान्ति र समृद्धिको हार्दिक शुभकामना</text>
-<rect x="301.8" y="1127.7" width="476.3" height="86.4" rx="43.2" fill="#ac102c"/>
-<text x="540.0" y="1170.9" text-anchor="middle" dominant-baseline="central" font-family="Noto Sans Devanagari, Poppins, sans-serif" font-weight="700" font-size="28.1" fill="#faf4f2">नेपाल परिवार</text>
+<rect x="226.9" y="200.9" width="646.0" height="803.1" rx="157.0" fill="#ad0c2b" fill-opacity="0.13"/>
+<rect x="62.2" y="117.7" width="956.6" height="1135.0" rx="301.1" fill="#f5dcdd" fill-opacity="0.11"/>
+<rect x="38.2" y="44.4" width="1004.6" height="1262.5" rx="21.6" fill="none" stroke="#ad0c2b" stroke-width="2.5" stroke-opacity="0.17"/>
+<rect x="98.8" y="215.3" width="883.3" height="974.2" rx="106.0" fill="#fefffe" fill-opacity="0.76"/>
+<rect x="334.6" y="159.8" width="410.7" height="82.8" rx="41.4" fill="#ad0c2b"/>
+<text x="540.0" y="201.2" text-anchor="middle" dominant-baseline="central" font-family="Noto Sans Devanagari, Poppins, sans-serif" font-weight="700" font-size="28.1" fill="#fbf6f4">दशैँ विशेष</text>
+<text x="540.0" y="576.8" text-anchor="middle" dominant-baseline="central" font-family="Noto Sans Devanagari, Poppins, sans-serif" font-weight="800" font-size="99.3" fill="#271615">विजया दशमी २०८३</text>
+<text x="540.0" y="856.8" text-anchor="middle" dominant-baseline="central" font-family="Noto Sans Devanagari, Poppins, sans-serif" font-weight="500" font-size="34.6" fill="#5b3e3e">सुख, शान्ति र समृद्धिको हार्दिक शुभकामना</text>
+<rect x="302.4" y="1127.2" width="475.2" height="86.5" rx="43.2" fill="#ad0c2b"/>
+<text x="540.0" y="1170.4" text-anchor="middle" dominant-baseline="central" font-family="Noto Sans Devanagari, Poppins, sans-serif" font-weight="700" font-size="28.1" fill="#fbf6f4">नेपाल परिवार</text>
 </svg>
