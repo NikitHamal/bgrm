@@ -97,9 +97,18 @@ def ema_step(run: str):
     if not os.path.exists(p):
         return None
     try:
-        import torch
+        from nepmatte.checkpoint import safe_load_checkpoint
 
-        return int(torch.load(p, map_location="cpu", weights_only=False)["step"])
+        ck = safe_load_checkpoint(
+            p,
+            map_location="cpu",
+            required_keys=("cfg", "step"),
+            any_state_dict_keys=("model", "ema"),
+        )
+        step = ck["step"]
+        if not isinstance(step, int) or isinstance(step, bool):
+            raise ValueError(f"Checkpoint {p!r} key 'step' must be an int")
+        return int(step)
     except Exception as e:
         log("cannot read", p, e)
         return None

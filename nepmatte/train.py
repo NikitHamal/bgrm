@@ -8,6 +8,7 @@ to be. Checkpoints are atomic + resumable (SIGTERM-safe), EMA weights are what g
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 import argparse
 import copy
 import json
@@ -22,6 +23,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
+from .checkpoint import safe_load_checkpoint
 from .data.gpu_aug import AugConfig, GPUCompositor
 from .data.store import RGBAStore, batch_loader, load_bank
 from .losses import matting_loss
@@ -206,11 +208,22 @@ def main():
     budget, step, elapsed0, stage = a.minutes * 60.0, 0, 0.0, "A"
     ck = os.path.join(a.out, "last.pt")
     if os.path.exists(ck):
-        s = torch.load(ck, map_location="cpu")
+        s = safe_load_checkpoint(
+            ck,
+            map_location="cpu",
+            required_keys=("cfg", "opt", "step", "elapsed"),
+            state_dict_keys=("raw", "ema"),
+        )
+        if not isinstance(s["opt"], Mapping):
+            raise ValueError(f"Checkpoint {ck!r} key 'opt' must be a mapping")
+        if not isinstance(s["step"], int) or isinstance(s["step"], bool):
+            raise ValueError(f"Checkpoint {ck!r} key 'step' must be an int")
+        if not isinstance(s["elapsed"], (int, float)) or isinstance(s["elapsed"], bool):
+            raise ValueError(f"Checkpoint {ck!r} key 'elapsed' must be a number")
         model.load_state_dict(s["raw"])
         ema.m.load_state_dict(s["ema"])
         opt.load_state_dict(s["opt"])
-        step, elapsed0 = s["step"], s["elapsed"]
+        step, elapsed0 = s["step"], float(s["elapsed"])
         print(f"RESUMED at step {step}, elapsed {elapsed0/60:.1f} min", flush=True)
 
     def make_stage(name):
