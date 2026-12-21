@@ -37,30 +37,52 @@ async function loadManifest() {
   renderModels(); renderTable();
 }
 
+function mk(tag, cls, text) {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (text !== undefined) el.textContent = String(text);
+  return el;
+}
+
 function renderModels() {
-  const box = $("models"); box.innerHTML = "";
+  const box = $("models"); box.replaceChildren();
   for (const f of FAMILY.filter((x) => x.fam === fam)) {
     const m = entry(f.id), file = fileFor(m);
     const b = document.createElement("button");
     b.className = "mcard" + (cur === f.id ? " sel" : ""); b.disabled = !file;
     const state = !m ? "not published" : !file ? "unavailable" : m.status === "final" ? "final" : `v2 preview · step ${m.step ?? "?"}`;
     const mb = m && file ? (m.sizes?.[file.kind] ?? m.mb) : m?.mb;
-    b.innerHTML = `<div class="row"><span class="nm">${f.name}</span><span class="spacer"></span><span class="chip badge ${m ? "ok" : "warn"}">${state}</span></div>
-      <div class="muted">${f.target}</div>
-      <div class="row muted"><span>${f.params}M params</span><span>·</span><span>${f.hw[0]}×${f.hw[1]}</span>${mb ? `<span>·</span><span>${mb} MB (${file?.kind ?? "onnx"})</span>` : ""}</div>`;
+    const hdr = mk("div", "row");
+    hdr.append(mk("span", "nm", f.name), mk("span", "spacer"), mk("span", `chip badge ${m ? "ok" : "warn"}`, state));
+    const meta = mk("div", "row muted");
+    meta.append(mk("span", "", `${f.params}M params`), mk("span", "", "·"), mk("span", "", `${f.hw[0]}×${f.hw[1]}`));
+    if (mb) meta.append(mk("span", "", "·"), mk("span", "", `${mb} MB (${file?.kind ?? "onnx"})`));
+    b.append(hdr, mk("div", "muted", f.target), meta);
     b.onclick = () => selectModel(f.id);
     box.appendChild(b);
   }
 }
 
 function renderTable() {
-  const tb = document.querySelector("#mtable tbody"); tb.innerHTML = "";
+  const tb = document.querySelector("#mtable tbody"); tb.replaceChildren();
   for (const f of FAMILY) {
     const m = entry(f.id);
     const mad = m && (m.ood_mad ?? m.mad);
-    tb.insertAdjacentHTML("beforeend", `<tr><td><b>${f.name}</b></td><td>${f.target}</td><td class="mono">${f.params} M</td><td class="mono">${f.hw[0]}×${f.hw[1]}</td>
-      <td class="mono">${m ? Object.entries(m.files).map(([k]) => `${k} ${m.sizes?.[k] ?? "?"} MB`).join(" · ") : "—"}</td>
-      <td>${m ? (m.status === "final" ? "final" : "v2 preview") : "queued"}</td><td class="mono">${mad != null ? mad.toFixed(2) + " ×10⁻³" : "—"}</td></tr>`);
+    const madNum = mad != null ? Number(mad) : NaN;
+    const tr = document.createElement("tr");
+    const tdName = document.createElement("td");
+    tdName.appendChild(mk("b", "", f.name));
+    const weights = m && m.files ? Object.entries(m.files).map(([k]) => `${k} ${m.sizes?.[k] ?? "?"} MB`).join(" · ") : "—";
+    tr.append(
+      tdName,
+      mk("td", "", f.target),
+      mk("td", "mono", `${f.params} M`),
+      mk("td", "mono", `${f.hw[0]}×${f.hw[1]}`),
+      mk("td", "mono", weights),
+      mk("td", "", m ? (m.status === "final" ? "final" : "v2 preview") : "queued"),
+      mk("td", "mono", isFinite(madNum) ? madNum.toFixed(2) + " ×10⁻³" : "—"),
+    );
+    tb.appendChild(tr);
   }
 }
 
@@ -440,7 +462,7 @@ function showCompare(orig, res, { updateBase = true, updateOverlay = true } = {}
   const needMount = !stageBox || !stageBase || stageBox.parentNode !== stage;
   let sizeChanged = false;
   if (needMount) {
-    stage.innerHTML = "";
+    stage.replaceChildren();
     stageBox = document.createElement("div"); stageBox.className = "cmp";
     stageBase = document.createElement("canvas");
     stageBase.style.cssText = "width:100%;height:auto;max-height:72vh;object-fit:contain;display:block";

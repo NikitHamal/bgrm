@@ -201,6 +201,7 @@ class FakeElement {
   set height(v) { this._height = v; this._data = new Uint8ClampedArray(this._width * this._height * 4); }
   get lastChild() { return this.children[this.children.length - 1] || null; }
   set innerHTML(v) { if (v === "") { for (const c of this.children) c.parentNode = null; this.children = []; } }
+  replaceChildren(...nodes) { for (const c of this.children) c.parentNode = null; this.children = []; this.append(...nodes); }
   getContext() { return this._ctx; }
   getBoundingClientRect() { return { left: 0, top: 0, width: Math.max(300, this._width || 300), height: Math.max(300, this._height || 300) }; }
   setPointerCapture() {}
