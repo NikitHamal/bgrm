@@ -82,10 +82,10 @@ class Matter:
         top, left, nh, nw = box
         return a[top : top + nh, left : left + nw]
 
-    def alpha(self, rgb: np.ndarray) -> np.ndarray:
-        """rgb uint8 HxWx3 -> alpha float32 HxW (0..1) at the source resolution."""
+    def refine_alpha(self, rgb: np.ndarray, alpha_lowres: np.ndarray) -> np.ndarray:
+        """Upsample low-res alpha to `rgb` size and optionally snap soft edges with guided filter."""
         H, W = rgb.shape[:2]
-        a = cv2.resize(self.alpha_lowres(rgb), (W, H), interpolation=cv2.INTER_CUBIC).clip(0, 1)
+        a = cv2.resize(alpha_lowres, (W, H), interpolation=cv2.INTER_CUBIC).clip(0, 1)
         if self.refine:  # snap soft edges to real image edges ONLY inside the transition band (preserves dark-on-dark interiors)
             g = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY).astype(np.float32) / 255.0
             r = max(2, int(round(min(H, W) / 160)))
@@ -95,6 +95,10 @@ class Matter:
             band = cv2.boxFilter(cv2.dilate(band, np.ones((k, k), np.uint8)), -1, (k, k), normalize=True)
             a = (band * gf + (1.0 - band) * a).clip(0, 1)
         return a.astype(np.float32)
+
+    def alpha(self, rgb: np.ndarray) -> np.ndarray:
+        """rgb uint8 HxWx3 -> alpha float32 HxW (0..1) at the source resolution."""
+        return self.refine_alpha(rgb, self.alpha_lowres(rgb))
 
     @staticmethod
     def composite(rgb: np.ndarray, alpha: np.ndarray, bg: Union[str, Tuple[int, int, int], None] = "white") -> np.ndarray:
@@ -113,13 +117,18 @@ def id_crop(rgb: np.ndarray, alpha: np.ndarray, aspect: float = 3 / 4, top_margi
     ys, xs = np.where(alpha > 0.5)
     if len(ys) == 0:
         return rgb
-    y0, y1, x0, x1 = ys.min(), ys.max(), xs.min(), xs.max()
+    H, W = rgb.shape[:2]
+    aH, aW = alpha.shape[:2]
+    sy, sx = H / aH, W / aW
+    y0 = ys.min() * sy
+    y1 = max(y0, (ys.max() + 1) * sy - 1)
+    x0 = xs.min() * sx
+    x1 = max(x0, (xs.max() + 1) * sx - 1)
     ch = (y1 - y0) * (1 + top_margin)
     cw = ch * aspect
     cx = (x0 + x1) / 2
     top = y0 - (y1 - y0) * top_margin
     X0, Y0, X1, Y1 = int(cx - cw / 2), int(top), int(cx + cw / 2), int(top + ch)
-    H, W = rgb.shape[:2]
     pad = max(0, -X0, -Y0, X1 - W, Y1 - H)
     if pad:
         rgb = cv2.copyMakeBorder(rgb, pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=bg)

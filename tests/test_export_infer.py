@@ -43,6 +43,38 @@ def test_guided_filter_and_idcrop():
     assert abs(c.shape[1] / c.shape[0] - 0.75) < 0.03
 
 
+def test_idcrop_lowres_mapping_and_empty_fallback():
+    rgb = (np.random.rand(400, 300, 3) * 255).astype(np.uint8)
+    a_full = np.zeros((400, 300), np.float32)
+    a_full[80:360, 90:210] = 1.0
+    a_low = np.zeros((40, 30), np.float32)
+    a_low[8:36, 9:21] = 1.0
+
+    c_full = id_crop(rgb, a_full)
+    c_low = id_crop(rgb, a_low)
+    assert abs(c_low.shape[0] - c_full.shape[0]) <= 2
+    assert abs(c_low.shape[1] - c_full.shape[1]) <= 2
+    assert abs(c_low.shape[1] / c_low.shape[0] - 0.75) < 0.02
+
+    # Empty mask fallback returns uncropped image for both full-res and low-res alpha
+    empty_full = np.zeros((400, 300), np.float32)
+    empty_low = np.zeros((40, 30), np.float32)
+    assert np.array_equal(id_crop(rgb, empty_full), rgb)
+    assert np.array_equal(id_crop(rgb, empty_low), rgb)
+
+
+def test_refine_alpha_matches_alpha(tmp_path):
+    m = _tiny()
+    p = str(tmp_path / "m.onnx")
+    export_onnx(m, p, (128, 96))
+    mt = Matter(p, threads=1)
+    rgb = (np.random.rand(200, 150, 3) * 255).astype(np.uint8)
+    a1 = mt.alpha(rgb)
+    a2 = mt.refine_alpha(rgb, mt.alpha_lowres(rgb))
+    assert a1.shape == a2.shape
+    assert np.allclose(a1, a2, atol=1e-6)
+
+
 def test_int8_gate_and_degrade(tmp_path):
     from nepmatte.export import degrade_arrays, int8_gate
 
