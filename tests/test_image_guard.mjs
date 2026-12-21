@@ -377,6 +377,7 @@ function createMockElement(tag, canvasAllocs, MockCanvas) {
     },
     appendChild(child) { this.children.push(child); return child; },
     append(...nodes) { this.children.push(...nodes); },
+    replaceChildren(...nodes) { this.children = [...nodes]; },
     insertAdjacentHTML() {},
     querySelector() { return createMockElement("div", canvasAllocs, MockCanvas); },
     querySelectorAll() { return []; },
