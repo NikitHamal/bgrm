@@ -15,44 +15,145 @@ function spark(canvas, pts, key, color) {
   g.lineTo(w - 2, h); g.lineTo(2, h); g.closePath(); g.globalAlpha = 0.12; g.fillStyle = color; g.fill(); g.globalAlpha = 1;
 }
 
-const stat = (label, v, u = "") => `<div class="card filled stat"><div class="label">${label}</div><div class="v mono">${v}<span class="u">${u}</span></div></div>`;
+const SAFE_FILENAME_RE = /^[A-Za-z0-9._-]+$/;
+const isSafeFilename = (name) =>
+  typeof name === "string" && SAFE_FILENAME_RE.test(name) && name !== "." && name !== ".." && !name.includes("..");
+
+function mk(tag, cls, text) {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (text !== undefined) el.textContent = String(text);
+  return el;
+}
+
+function stat(label, v, u = "") {
+  const card = mk("div", "card filled stat");
+  card.appendChild(mk("div", "label", label));
+  const val = mk("div", "v mono");
+  val.append(document.createTextNode(String(v)), mk("span", "u", u));
+  card.appendChild(val);
+  return card;
+}
 
 function render(s) {
-  const age = (Date.now() / 1000 - s.ts), live = age < 180;
+  const ts = Number(s.ts);
+  const age = isFinite(ts) ? Date.now() / 1000 - ts : Infinity, live = age < 180;
   $("dot").className = "dot" + (live ? "" : " off"); $("state").textContent = live ? "LIVE" : `OFFLINE · last update ${fmtMin(age / 60)} ago`;
   const g = s.gpu || {};
-  $("top").innerHTML = stat("GPU utilisation", g.util ?? "—", "%") + stat("VRAM", g.mem_used_gb ?? "—", `/ ${g.mem_total_gb ?? "—"} GB`) +
-    stat("Power", g.power_w ?? "—", `W · ${g.temp_c ?? "—"} °C`) + stat("Time left", fmtMin(s.remaining_min), "");
+  $("top").replaceChildren(
+    stat("GPU utilisation", g.util ?? "—", "%"),
+    stat("VRAM", g.mem_used_gb ?? "—", `/ ${g.mem_total_gb ?? "—"} GB`),
+    stat("Power", g.power_w ?? "—", `W · ${g.temp_c ?? "—"} °C`),
+    stat("Time left", fmtMin(s.remaining_min), ""),
+  );
   $("clock").textContent = `${fmtMin(s.elapsed_min)} elapsed of ${fmtMin(s.session_min)}`;
-  $("sbar").style.width = Math.min(100, (100 * s.elapsed_min) / s.session_min) + "%";
+  const elapsedMin = Number(s.elapsed_min), sessionMin = Number(s.session_min);
+  const spct = isFinite(elapsedMin) && isFinite(sessionMin) && sessionMin > 0 ? Math.max(0, Math.min(100, (100 * elapsedMin) / sessionMin)) : 0;
+  $("sbar").style.width = `${spct}%`;
 
-  const runs = $("runs"); runs.innerHTML = "";
-  for (const r of s.runs) {
-    const l = r.last || {}, p = r.progress != null ? r.progress * 100 : 0;
+  const runList = Array.isArray(s.runs) ? s.runs : [];
+  const runs = $("runs"); runs.replaceChildren();
+  for (const r of runList) {
+    const l = r.last || {};
+    const rawP = r.progress != null ? Number(r.progress) * 100 : 0;
+    const p = isFinite(rawP) ? Math.max(0, Math.min(100, rawP)) : 0;
     const ev = r.eval?.length ? r.eval[r.eval.length - 1] : null;
-    const el = document.createElement("div"); el.className = "card elevated col";
-    el.innerHTML = `<div class="row"><h3 class="title">${r.name}</h3><span class="spacer"></span>
-        <span class="chip badge ${r.status === "done" ? "ok" : r.status === "training" ? "warn" : ""}">${r.status}${l.stage ? " · stage " + l.stage : ""}</span></div>
-      <div class="lp ${r.status === "done" ? "tert" : ""}"><i style="width:${p}%"></i></div>
-      <div class="row muted"><span>${p.toFixed(1)} %</span><span>·</span><span>ETA ${fmtMin(r.eta_min)}</span><span>·</span><span>step ${l.step ?? "—"}</span><span>·</span><span>${l.img_s ?? "—"} img/s</span></div>
-      <div class="grid" style="grid-template-columns:1fr 1fr;gap:12px"><div><div class="label">loss</div><canvas class="spark" data-k="loss" data-c="#b3002f"></canvas></div>
-        <div><div class="label">throughput</div><canvas class="spark" data-k="img_s" data-c="#1c4abe"></canvas></div></div>
-      <div class="row"><span class="chip badge">${r.params_m ?? "?"} M params</span>${l.mem_gb ? `<span class="chip badge">${l.mem_gb} GB peak</span>` : ""}
-        ${ev ? `<span class="chip badge ok">val MAD ${(ev["val_comp/mad"] ?? NaN).toFixed(2)}</span><span class="chip badge ok">OOD ${(ev["ood_real/mad"] ?? NaN).toFixed(2)}</span>` : ""}</div>`;
+    const el = mk("div", "card elevated col");
+
+    const hdr = mk("div", "row");
+    const statusCls = r.status === "done" ? " ok" : r.status === "training" ? " warn" : "";
+    hdr.append(
+      mk("h3", "title", r.name ?? ""),
+      mk("span", "spacer"),
+      mk("span", `chip badge${statusCls}`, `${r.status ?? ""}${l.stage ? " · stage " + l.stage : ""}`),
+    );
+
+    const lp = mk("div", r.status === "done" ? "lp tert" : "lp");
+    const bar = document.createElement("i");
+    bar.style.width = `${p}%`;
+    lp.appendChild(bar);
+
+    const meta = mk("div", "row muted");
+    meta.append(
+      mk("span", "", `${p.toFixed(1)} %`),
+      mk("span", "", "·"),
+      mk("span", "", `ETA ${fmtMin(r.eta_min)}`),
+      mk("span", "", "·"),
+      mk("span", "", `step ${l.step ?? "—"}`),
+      mk("span", "", "·"),
+      mk("span", "", `${l.img_s ?? "—"} img/s`),
+    );
+
+    const grid = mk("div", "grid");
+    grid.style.gridTemplateColumns = "1fr 1fr";
+    grid.style.gap = "12px";
+    for (const [label, key, color] of [["loss", "loss", "#b3002f"], ["throughput", "img_s", "#1c4abe"]]) {
+      const col = document.createElement("div");
+      col.appendChild(mk("div", "label", label));
+      const cv = mk("canvas", "spark");
+      cv.dataset.k = key;
+      cv.dataset.c = color;
+      col.appendChild(cv);
+      grid.appendChild(col);
+    }
+
+    const chips = mk("div", "row");
+    chips.appendChild(mk("span", "chip badge", `${r.params_m ?? "?"} M params`));
+    if (l.mem_gb) chips.appendChild(mk("span", "chip badge", `${l.mem_gb} GB peak`));
+    if (ev) {
+      chips.append(
+        mk("span", "chip badge ok", `val MAD ${Number(ev["val_comp/mad"] ?? NaN).toFixed(2)}`),
+        mk("span", "chip badge ok", `OOD ${Number(ev["ood_real/mad"] ?? NaN).toFixed(2)}`),
+      );
+    }
+
+    el.append(hdr, lp, meta, grid, chips);
     runs.appendChild(el);
     el.querySelectorAll("canvas").forEach((c) => spark(c, r.curve || [], c.dataset.k, c.dataset.c));
   }
-  if (!s.runs.length) runs.innerHTML = `<div class="card tonal">No runs yet – the orchestrator is in preflight.</div>`;
+  if (!runList.length) runs.replaceChildren(mk("div", "card tonal", "No runs yet – the orchestrator is in preflight."));
 
-  const tb = document.querySelector("#evals tbody"); tb.innerHTML = "";
-  const f = (v) => (v == null ? "—" : (+v).toFixed(3));
-  for (const r of s.runs) { const e = r.eval?.length ? r.eval[r.eval.length - 1] : null; if (!e) continue;
-    tb.insertAdjacentHTML("beforeend", `<tr><td><b>${r.name}</b></td><td class="mono">${e.step}</td><td class="mono">${e.min}</td><td class="mono">${f(e["val_comp/mad"])}</td><td class="mono">${f(e["val_comp/sad"])}</td><td class="mono">${f(e["val_comp/grad"])}</td><td class="mono">${f(e["val_comp/unk_mad"])}</td><td class="mono">${f(e["val_real/mad"])}</td><td class="mono">${f(e["ood_real/mad"])}</td></tr>`); }
+  const tb = document.querySelector("#evals tbody"); tb.replaceChildren();
+  const f = (v) => (v == null || !isFinite(Number(v)) ? "—" : Number(v).toFixed(3));
+  for (const r of runList) {
+    const e = r.eval?.length ? r.eval[r.eval.length - 1] : null;
+    if (!e) continue;
+    const tr = document.createElement("tr");
+    const tdName = document.createElement("td");
+    tdName.appendChild(mk("b", "", r.name ?? ""));
+    const stepNum = Number(e.step);
+    const stepText = e.step != null && e.step !== "" && isFinite(stepNum) ? String(Math.round(stepNum)) : "—";
+    tr.append(
+      tdName,
+      mk("td", "mono", stepText),
+      mk("td", "mono", e.min ?? "—"),
+      mk("td", "mono", f(e["val_comp/mad"])),
+      mk("td", "mono", f(e["val_comp/sad"])),
+      mk("td", "mono", f(e["val_comp/grad"])),
+      mk("td", "mono", f(e["val_comp/unk_mad"])),
+      mk("td", "mono", f(e["val_real/mad"])),
+      mk("td", "mono", f(e["ood_real/mad"])),
+    );
+    tb.appendChild(tr);
+  }
 
-  const sm = $("samples"), t = Math.floor(s.ts / 600);
-  sm.innerHTML = (s.samples || []).map((n) => `<div class="card outlined col"><div class="label">${n.replace("samples_", "").replace(".jpg", "")}</div><img loading="lazy" src="live/${n}?t=${t}" alt="${n}" /></div>`).join("") ||
-    `<div class="muted">Samples appear once the first checkpoints are written (≈ 15 min in).</div>`;
-  $("log").textContent = (s.session_tail || []).join("\n"); $("upd").textContent = new Date(s.ts * 1000).toLocaleString();
+  const sm = $("samples"), t = isFinite(ts) ? Math.floor(ts / 600) : 0;
+  const safeSamples = (Array.isArray(s.samples) ? s.samples : []).filter(isSafeFilename);
+  if (safeSamples.length) {
+    sm.replaceChildren(...safeSamples.map((n) => {
+      const card = mk("div", "card outlined col");
+      card.appendChild(mk("div", "label", n.replace("samples_", "").replace(".jpg", "")));
+      const img = document.createElement("img");
+      img.loading = "lazy";
+      img.setAttribute("src", `live/${n}?t=${t}`);
+      img.setAttribute("alt", n);
+      card.appendChild(img);
+      return card;
+    }));
+  } else {
+    sm.replaceChildren(mk("div", "muted", "Samples appear once the first checkpoints are written (≈ 15 min in)."));
+  }
+  $("log").textContent = (s.session_tail || []).join("\n"); $("upd").textContent = isFinite(ts) ? new Date(ts * 1000).toLocaleString() : "—";
 }
 
 async function tick() {
