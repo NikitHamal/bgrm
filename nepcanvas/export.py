@@ -13,6 +13,8 @@ from onnx import TensorProto, numpy_helper
 import onnxruntime as ort
 import torch
 
+from nepmatte.checkpoint import safe_load_checkpoint
+
 from .model import build_model, count_parameters
 from .schema import NUM_TEXT_STATS
 
@@ -145,10 +147,18 @@ def verify_and_bench(
 
 
 def export_checkpoint(ckpt_path: str, out_dir: str, name_prefix: Optional[str] = None) -> Dict:
-    ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
+    ckpt = safe_load_checkpoint(
+        ckpt_path,
+        map_location="cpu",
+        required_keys=("preset",),
+        any_state_dict_keys=("ema", "model"),
+    )
     preset = ckpt["preset"]
+    if not isinstance(preset, str) or not preset:
+        raise ValueError(f"Checkpoint {ckpt_path!r} key 'preset' must be a non-empty string")
     model = build_model(preset)
-    model.load_state_dict(ckpt.get("ema", ckpt["model"]))
+    sd = ckpt["ema"] if ckpt.get("ema") is not None else ckpt["model"]
+    model.load_state_dict(sd)
     model.eval()
 
     prefix = name_prefix or preset

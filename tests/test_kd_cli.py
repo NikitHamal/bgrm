@@ -18,8 +18,8 @@ def test_kd_and_init_paths(synth_dir, tmp_path, monkeypatch):
     assert os.path.exists(s + "/ema.pt")
     # resume: same out dir continues from last.pt
     monkeypatch.setattr(sys, "argv", _args(s, synth_dir, "--max-steps", "12")); train.main()
-    import torch
-    assert torch.load(s + "/last.pt", weights_only=False)["step"] == 12
+    from nepmatte.checkpoint import safe_load_checkpoint
+    assert safe_load_checkpoint(s + "/last.pt", required_keys=("cfg", "step"), state_dict_keys=("raw", "ema"))["step"] == 12
 
 
 def test_export_all_and_cli(synth_dir, tmp_path, monkeypatch):
