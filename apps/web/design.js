@@ -153,6 +153,78 @@ const state = {
   showGuides: false,
 };
 
+// ---- Render Coalescing & Offscreen Layer Caches ----
+const CUTOUT_SHADOW_BLUR = 32;
+const CUTOUT_SHADOW_OFFSET_Y = 12;
+const CUTOUT_SHADOW_PAD = CUTOUT_SHADOW_BLUR * 2 + CUTOUT_SHADOW_OFFSET_Y; // 76px (>= 64px blur margin + 12px offset)
+
+let renderRafId = 0;
+let lastContrastLabel = "";
+
+const subjectTensorCache = {
+  initialized: false,
+  mode: null,
+  subjectImg: null,
+  subjectCutout: null,
+};
+
+const backdropCache = {
+  canvas: null,
+  ctx: null,
+  key: "",
+  subjectImg: null,
+};
+
+const cutoutShadowCache = {
+  canvas: null,
+  ctx: null,
+  img: null,
+  dw: 0,
+  dh: 0,
+};
+
+function cancelScheduledRender() {
+  if (renderRafId) {
+    if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(renderRafId);
+    renderRafId = 0;
+  }
+}
+
+function scheduleRender() {
+  if (renderRafId) return;
+  if (typeof requestAnimationFrame !== "function") {
+    renderCanvas();
+    return;
+  }
+  renderRafId = requestAnimationFrame(() => {
+    renderRafId = 0;
+    renderCanvas();
+  });
+}
+
+function releaseCutoutShadowCache() {
+  if (cutoutShadowCache.canvas) {
+    cutoutShadowCache.canvas.width = 0;
+    cutoutShadowCache.canvas.height = 0;
+  }
+  cutoutShadowCache.canvas = null;
+  cutoutShadowCache.ctx = null;
+  cutoutShadowCache.img = null;
+  cutoutShadowCache.dw = 0;
+  cutoutShadowCache.dh = 0;
+}
+
+function invalidateBackdropCache(releaseCanvas = false) {
+  backdropCache.key = "";
+  backdropCache.subjectImg = null;
+  if (releaseCanvas && backdropCache.canvas) {
+    backdropCache.canvas.width = 0;
+    backdropCache.canvas.height = 0;
+    backdropCache.canvas = null;
+    backdropCache.ctx = null;
+  }
+}
+
 // ---- Clean WebGPU Capability Probe (avoids ORT adapter error spam) ----
 let _gpuProbed = false;
 let _gpuAvailable = false;
@@ -427,6 +499,19 @@ async function runNepMatteCutout(img) {
 
 function updateSubjectTensor() {
   const mode = $("subjModeSel").value;
+  if (
+    subjectTensorCache.initialized &&
+    subjectTensorCache.mode === mode &&
+    subjectTensorCache.subjectImg === state.subjectImg &&
+    subjectTensorCache.subjectCutout === state.subjectCutout
+  ) {
+    return;
+  }
+  subjectTensorCache.initialized = true;
+  subjectTensorCache.mode = mode;
+  subjectTensorCache.subjectImg = state.subjectImg;
+  subjectTensorCache.subjectCutout = state.subjectCutout;
+
   const src = mode === "portrait_cutout" ? (state.subjectCutout || state.subjectImg) : state.subjectImg;
   const arr = new Float32Array(4 * 128 * 128);
   if (!src || mode === "none") {
@@ -642,7 +727,153 @@ function drawMotif(ctx, W, H, occasion, mood, accentHex, opacity) {
   ctx.restore();
 }
 
+function buildBackdropKey(W, H, gs, hex, occasion, mood, subjMode, fullBleedImg, boxes, presence, props) {
+  const slotKey = (idx) =>
+    presence[idx] >= 0.42
+      ? `${boxes[idx][0]},${boxes[idx][1]},${boxes[idx][2]},${boxes[idx][3]},${props[idx][4]}`
+      : "0";
+  const imgDims = fullBleedImg ? `${fullBleedImg.width}x${fullBleedImg.height}` : "";
+  return [
+    W, H, gs[0], gs[6],
+    hex[0], hex[1], hex[2], hex[3], hex[5],
+    occasion, mood, subjMode, imgDims,
+    slotKey(5), slotKey(6), slotKey(7), slotKey(11),
+  ].join("|");
+}
+
+function getBackdropCanvas(W, H, minS, gs, hex, mood, subjMode, fullBleedImg, boxes, presence, props) {
+  const key = buildBackdropKey(W, H, gs, hex, state.occasion, mood, subjMode, fullBleedImg, boxes, presence, props);
+  if (
+    backdropCache.canvas &&
+    backdropCache.key === key &&
+    backdropCache.subjectImg === fullBleedImg
+  ) {
+    return backdropCache.canvas;
+  }
+
+  if (!backdropCache.canvas) {
+    backdropCache.canvas = document.createElement("canvas");
+    backdropCache.ctx = backdropCache.canvas.getContext("2d");
+  }
+  const bCanvas = backdropCache.canvas;
+  if (bCanvas.width !== W || bCanvas.height !== H) {
+    bCanvas.width = W;
+    bCanvas.height = H;
+  }
+  const bctx = backdropCache.ctx;
+
+  // 1. Background gradient
+  const ang = gs[0] * Math.PI * 2;
+  const gx = Math.cos(ang) * W * 0.5, gy = Math.sin(ang) * H * 0.5;
+  const grad = bctx.createLinearGradient(W * 0.5 - gx, H * 0.5 - gy, W * 0.5 + gx, H * 0.5 + gy);
+  grad.addColorStop(0, hex[0]);
+  grad.addColorStop(1, hex[1]);
+  bctx.fillStyle = grad;
+  bctx.fillRect(0, 0, W, H);
+
+  // 2. Ambient glow orbs
+  for (const idx of [6, 7]) {
+    if (presence[idx] < 0.42) continue;
+    const [cx, cy, bw, bh] = boxes[idx];
+    const rad = Math.max(bw * W, bh * H) * 0.65;
+    const og = bctx.createRadialGradient(cx * W, cy * H, 4, cx * W, cy * H, rad);
+    og.addColorStop(0, idx === 6 ? hex[5] : hex[1]);
+    og.addColorStop(1, "transparent");
+    bctx.save();
+    bctx.globalAlpha = clamp(props[idx][4] * 0.38, 0.06, 0.36);
+    bctx.fillStyle = og;
+    bctx.fillRect(0, 0, W, H);
+    bctx.restore();
+  }
+
+  // 3. Motif
+  drawMotif(bctx, W, H, state.occasion, mood, hex[5], clamp(gs[6] * 0.34, 0.08, 0.28));
+
+  // 4. Full-bleed photo
+  if (fullBleedImg) {
+    const sc = Math.max(W / fullBleedImg.width, H / fullBleedImg.height);
+    const dw = fullBleedImg.width * sc, dh = fullBleedImg.height * sc;
+    bctx.drawImage(fullBleedImg, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    const vg = bctx.createLinearGradient(0, 0, 0, H);
+    vg.addColorStop(0, hex[0] + "66");
+    vg.addColorStop(0.55, hex[0] + "33");
+    vg.addColorStop(1, hex[0] + "dd");
+    bctx.fillStyle = vg;
+    bctx.fillRect(0, 0, W, H);
+  }
+
+  // 5. Hairline frame (slot 11)
+  if (presence[11] >= 0.42) {
+    const [cx, cy, bw, bh] = boxes[11];
+    bctx.save();
+    bctx.strokeStyle = hex[5];
+    bctx.globalAlpha = clamp(props[11][4] * 0.55, 0.14, 0.45);
+    bctx.lineWidth = mood === "anthropic_editorial" ? 1.5 : 2.5;
+    roundRectPath(bctx, (cx - bw / 2) * W, (cy - bh / 2) * H, bw * W, bh * H, minS * 0.022);
+    bctx.stroke();
+    bctx.restore();
+  }
+
+  // 6. Tonal Surface / Scrim Card (slot 5)
+  if (presence[5] >= 0.42) {
+    const [cx, cy, bw, bh] = boxes[5];
+    const x = (cx - bw / 2) * W, y = (cy - bh / 2) * H, ww = bw * W, hh = bh * H;
+    bctx.save();
+    bctx.globalAlpha = clamp(props[5][4] * 0.88, 0.25, 0.90);
+    bctx.fillStyle = hex[2];
+    roundRectPath(bctx, x, y, ww, hh, Math.min(ww, hh) * (mood === "m3_expressive" ? 0.08 : 0.04));
+    bctx.fill();
+    bctx.strokeStyle = hex[3];
+    bctx.globalAlpha = 0.09;
+    bctx.lineWidth = 1.5;
+    bctx.stroke();
+    bctx.restore();
+  }
+
+  backdropCache.key = key;
+  backdropCache.subjectImg = fullBleedImg;
+  return bCanvas;
+}
+
+function getCutoutShadowCanvas(img, dw, dh) {
+  if (
+    cutoutShadowCache.canvas &&
+    cutoutShadowCache.img === img &&
+    cutoutShadowCache.dw === dw &&
+    cutoutShadowCache.dh === dh
+  ) {
+    return cutoutShadowCache.canvas;
+  }
+
+  const pad = CUTOUT_SHADOW_PAD;
+  const cw = Math.ceil(dw) + pad * 2;
+  const ch = Math.ceil(dh) + pad * 2;
+  if (!cutoutShadowCache.canvas) {
+    cutoutShadowCache.canvas = document.createElement("canvas");
+    cutoutShadowCache.ctx = cutoutShadowCache.canvas.getContext("2d");
+  }
+  const sCanvas = cutoutShadowCache.canvas;
+  if (sCanvas.width !== cw || sCanvas.height !== ch) {
+    sCanvas.width = cw;
+    sCanvas.height = ch;
+  }
+  const sctx = cutoutShadowCache.ctx;
+  sctx.clearRect(0, 0, cw, ch);
+  sctx.save();
+  sctx.shadowColor = "rgba(0,0,0,0.34)";
+  sctx.shadowBlur = CUTOUT_SHADOW_BLUR;
+  sctx.shadowOffsetY = CUTOUT_SHADOW_OFFSET_Y;
+  sctx.drawImage(img, pad, pad, dw, dh);
+  sctx.restore();
+
+  cutoutShadowCache.img = img;
+  cutoutShadowCache.dw = dw;
+  cutoutShadowCache.dh = dh;
+  return sCanvas;
+}
+
 function renderCanvas(forExport = false) {
+  if (!forExport) cancelScheduledRender();
   if (!state.design) return;
   const [W, H] = FORMAT_SIZES[state.fmt] || [1080, 1350];
   const canvas = $("posterCanvas");
@@ -654,95 +885,34 @@ function renderCanvas(forExport = false) {
   const minS = Math.min(W, H);
   const mood = $("moodSel").value;
 
-  // WCAG badge
+  // WCAG badge (guarded DOM write)
   const avgBg = [0, 1, 2].map((k) => 0.55 * palette[0][k] + 0.45 * palette[1][k]);
   const cr = contrastRatio(palette[3], avgBg);
-  $("statContrast").textContent = `WCAG ${cr.toFixed(1)}:1 (${cr >= 7 ? "AAA" : cr >= 4.5 ? "AA" : "Low"})`;
-  $("statContrast").className = "pill-badge " + (cr >= 4.5 ? "ok" : "warn");
-
-  // 1. Background gradient
-  const ang = gs[0] * Math.PI * 2;
-  const gx = Math.cos(ang) * W * 0.5, gy = Math.sin(ang) * H * 0.5;
-  const grad = ctx.createLinearGradient(W * 0.5 - gx, H * 0.5 - gy, W * 0.5 + gx, H * 0.5 + gy);
-  grad.addColorStop(0, hex[0]);
-  grad.addColorStop(1, hex[1]);
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, W, H);
-
-  // 2. Ambient glow orbs
-  for (const idx of [6, 7]) {
-    if (presence[idx] < 0.42) continue;
-    const [cx, cy, bw, bh] = boxes[idx];
-    const rad = Math.max(bw * W, bh * H) * 0.65;
-    const og = ctx.createRadialGradient(cx * W, cy * H, 4, cx * W, cy * H, rad);
-    og.addColorStop(0, idx === 6 ? hex[5] : hex[1]);
-    og.addColorStop(1, "transparent");
-    ctx.save();
-    ctx.globalAlpha = clamp(props[idx][4] * 0.38, 0.06, 0.36);
-    ctx.fillStyle = og;
-    ctx.fillRect(0, 0, W, H);
-    ctx.restore();
+  const contrastLabel = `WCAG ${cr.toFixed(1)}:1 (${cr >= 7 ? "AAA" : cr >= 4.5 ? "AA" : "Low"})`;
+  if (contrastLabel !== lastContrastLabel) {
+    lastContrastLabel = contrastLabel;
+    const contrastEl = $("statContrast");
+    contrastEl.textContent = contrastLabel;
+    contrastEl.className = "pill-badge " + (cr >= 4.5 ? "ok" : "warn");
   }
 
-  // 3. Motif
-  drawMotif(ctx, W, H, state.occasion, mood, hex[5], clamp(gs[6] * 0.34, 0.08, 0.28));
-
-  // 4. Full-bleed photo
+  // 1-6. Cached static backdrop composite
   const subjMode = $("subjModeSel").value;
-  if (subjMode === "full_bleed_photo" && state.subjectImg) {
-    const img = state.subjectImg;
-    const sc = Math.max(W / img.width, H / img.height);
-    const dw = img.width * sc, dh = img.height * sc;
-    ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
-    const vg = ctx.createLinearGradient(0, 0, 0, H);
-    vg.addColorStop(0, hex[0] + "66");
-    vg.addColorStop(0.55, hex[0] + "33");
-    vg.addColorStop(1, hex[0] + "dd");
-    ctx.fillStyle = vg;
-    ctx.fillRect(0, 0, W, H);
-  }
+  const fullBleedImg = subjMode === "full_bleed_photo" && state.subjectImg ? state.subjectImg : null;
+  const backdrop = getBackdropCanvas(W, H, minS, gs, hex, mood, subjMode, fullBleedImg, boxes, presence, props);
+  ctx.drawImage(backdrop, 0, 0);
 
-  // 5. Hairline frame (slot 11)
-  if (presence[11] >= 0.42) {
-    const [cx, cy, bw, bh] = boxes[11];
-    ctx.save();
-    ctx.strokeStyle = hex[5];
-    ctx.globalAlpha = clamp(props[11][4] * 0.55, 0.14, 0.45);
-    ctx.lineWidth = mood === "anthropic_editorial" ? 1.5 : 2.5;
-    roundRectPath(ctx, (cx - bw / 2) * W, (cy - bh / 2) * H, bw * W, bh * H, minS * 0.022);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // 6. Tonal Surface / Scrim Card (slot 5)
-  if (presence[5] >= 0.42) {
-    const [cx, cy, bw, bh] = boxes[5];
-    const x = (cx - bw / 2) * W, y = (cy - bh / 2) * H, ww = bw * W, hh = bh * H;
-    ctx.save();
-    ctx.globalAlpha = clamp(props[5][4] * 0.88, 0.25, 0.90);
-    ctx.fillStyle = hex[2];
-    roundRectPath(ctx, x, y, ww, hh, Math.min(ww, hh) * (mood === "m3_expressive" ? 0.08 : 0.04));
-    ctx.fill();
-    ctx.strokeStyle = hex[3];
-    ctx.globalAlpha = 0.09;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // 7. Portrait Cutout (slot 0)
+  // 7. Portrait Cutout (slot 0) with cached padded drop shadow
   if (subjMode === "portrait_cutout" && presence[0] >= 0.35 && (state.subjectCutout || state.subjectImg)) {
     const img = state.subjectCutout || state.subjectImg;
     const [cx, cy, bw, bh] = boxes[0];
     const targetW = bw * W, targetH = bh * H;
     const sc = Math.min(targetW / img.width, targetH / img.height);
     const dw = img.width * sc, dh = img.height * sc;
-    ctx.save();
-    ctx.shadowColor = "rgba(0,0,0,0.34)";
-    ctx.shadowBlur = 32;
-    ctx.shadowOffsetY = 12;
-    ctx.drawImage(img, cx * W - dw / 2, cy * H - dh / 2, dw, dh);
-    ctx.restore();
+    if (dw > 0 && dh > 0) {
+      const shadowed = getCutoutShadowCanvas(img, dw, dh);
+      ctx.drawImage(shadowed, cx * W - dw / 2 - CUTOUT_SHADOW_PAD, cy * H - dh / 2 - CUTOUT_SHADOW_PAD);
+    }
   }
 
   // 8. Accent rule (slot 8)
@@ -849,7 +1019,7 @@ function renderPaletteInspector() {
     el.querySelector("input").addEventListener("input", (e) => {
       state.design.palette[i] = hexToRgb(e.target.value);
       el.querySelector("code").textContent = e.target.value;
-      renderCanvas();
+      scheduleRender();
     });
     grid.appendChild(el);
   });
@@ -873,6 +1043,7 @@ function syncLayerInspector() {
 // ---- Editable SVG & PNG Export ----
 function exportPNG() {
   if (!state.design) return;
+  cancelScheduledRender();
   renderCanvas(true);
   const a = document.createElement("a");
   a.download = `nepcanvas-${state.occasion}-${state.fmt}.png`;
@@ -956,7 +1127,7 @@ function setupCanvasDrag() {
     const [nx, ny] = canvasNormPos(e);
     state.design.boxes[state.dragSlot][0] = clamp(nx - state.dragOffset[0], 0.05, 0.95);
     state.design.boxes[state.dragSlot][1] = clamp(ny - state.dragOffset[1], 0.05, 0.95);
-    renderCanvas();
+    scheduleRender();
   });
   const endDrag = () => { state.dragSlot = -1; };
   cv.addEventListener("pointerup", endDrag);
@@ -975,6 +1146,8 @@ function applyOccasionCopy() {
 
 function setFormat(fmt) {
   state.fmt = fmt;
+  invalidateBackdropCache(false);
+  releaseCutoutShadowCache();
   $("fmtSelMobile").value = fmt;
   $("fmtSeg").querySelectorAll("button").forEach((b) => b.classList.toggle("sel", b.dataset.fmt === fmt));
   generateDesign();
@@ -1048,7 +1221,7 @@ async function init() {
     generateDesign();
   });
   ["inHeadline", "inSub", "inKicker", "inCta"].forEach((id) => {
-    $(id).addEventListener("input", () => renderCanvas());
+    $(id).addEventListener("input", () => scheduleRender());
   });
 
   // Signature aesthetic cards
@@ -1101,7 +1274,7 @@ async function init() {
     const v = parseFloat(e.target.value);
     state.design.props[state.selectedSlot][2] = v;
     $("scaleVal").textContent = `${Math.round((0.65 + 0.55 * v) * 100)}%`;
-    renderCanvas();
+    scheduleRender();
   });
   $("layerVisible").addEventListener("change", (e) => {
     if (!state.design) return;
@@ -1122,6 +1295,8 @@ async function init() {
   $("btnClearPhoto").addEventListener("click", () => {
     state.subjectImg = null;
     state.subjectCutout = null;
+    releaseCutoutShadowCache();
+    invalidateBackdropCache(false);
     $("subjModeSel").value = "none";
     $("btnClearPhoto").style.display = "none";
     $("matteStatus").textContent = "No photo uploaded — using pure typographic composition.";
