@@ -1,10 +1,50 @@
 // NepCanvas Design Studio — 100% on-device Nepali poster & thumbnail engine
 // Clean WebGPU adapter probing, graceful offline/fallback preview, NepMatte v5 S1 cutout, interactive canvas + editable SVG/PNG export.
-import * as ort from "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.webgpu.min.mjs";
 import { MAX_WORK_SIDE, decodeBoundedImage } from "./image-guard.js";
 
-ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/";
-ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
+const ORT_CDN_URL = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.webgpu.min.mjs";
+const ORT_WASM_PATHS = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/";
+const SERIF_FONTS_URL = "https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Noto+Serif+Devanagari:wght@600;700&family=Playfair+Display:wght@600;700&display=swap";
+
+let _ortPromise = null;
+function loadOrt() {
+  if (!_ortPromise) {
+    _ortPromise = import(ORT_CDN_URL)
+      .then((ort) => {
+        ort.env.wasm.wasmPaths = ORT_WASM_PATHS;
+        ort.env.wasm.numThreads =
+          typeof self !== "undefined" && self.crossOriginIsolated
+            ? Math.min(4, navigator.hardwareConcurrency || 2)
+            : 1;
+        return ort;
+      })
+      .catch((err) => {
+        _ortPromise = null;
+        throw err;
+      });
+  }
+  return _ortPromise;
+}
+
+let _serifFontsRequested = false;
+function ensureSerifFonts() {
+  if (_serifFontsRequested) return;
+  if (typeof document === "undefined" || !document.head || typeof document.head.appendChild !== "function") return;
+  _serifFontsRequested = true;
+  const link = document.createElement("link");
+  link.rel = "stylesheet";
+  link.href = SERIF_FONTS_URL;
+  link.onload = () => {
+    const redraw = () => { if (state.design) renderCanvas(); };
+    if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === "function") {
+      document.fonts.ready.then(redraw);
+    } else {
+      redraw();
+    }
+  };
+  link.onerror = () => { _serifFontsRequested = false; };
+  document.head.appendChild(link);
+}
 
 const $ = (id) => document.getElementById(id);
 const toast = (msg, ms = 2800) => {
@@ -324,40 +364,96 @@ function buildFallbackPred() {
   return { boxes, presence, props, palette, global_style: gs };
 }
 
-// ---- Model Loading (clean HEAD check + verified WebGPU probe) ----
+// ---- Model Loading (parallel runtime/GPU/fetch + single-download buffer reuse + session cleanup) ----
+let _modelLoadToken = 0;
+let _modelAbortController = null;
+
+async function releaseSession(sess) {
+  if (sess && typeof sess.release === "function") {
+    try {
+      await sess.release();
+    } catch {
+      // Ignore errors from already-disposed sessions
+    }
+  }
+}
+
 async function loadNepCanvas(modelId) {
+  const token = ++_modelLoadToken;
+  if (_modelAbortController) {
+    _modelAbortController.abort();
+  }
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  _modelAbortController = controller;
+
   state.modelId = modelId;
   const badge = $("ncBackend");
   badge.textContent = "loading…";
   badge.className = "pill-badge";
 
+  const prevSession = state.session;
+  if (prevSession) {
+    state.session = null;
+    await releaseSession(prevSession);
+    if (token !== _modelLoadToken) return;
+  }
+
   const url = `models/${modelId}.fp16.onnx`;
   try {
-    const head = await fetch(url, { method: "HEAD" });
-    if (!head.ok) {
+    const fetchOpts = controller ? { signal: controller.signal } : undefined;
+    const [ort, gpuOk, res] = await Promise.all([
+      loadOrt(),
+      probeWebGPU(),
+      fetch(url, fetchOpts),
+    ]);
+    if (token !== _modelLoadToken) return;
+
+    if (!res.ok) {
       state.session = null;
       state.engineMode = "preview";
       badge.textContent = "Instant Preview";
       badge.className = "pill-badge warn";
       return;
     }
-    const gpuOk = await probeWebGPU();
-    const eps = gpuOk ? ["webgpu", "wasm"] : ["wasm"];
-    state.session = await ort.InferenceSession.create(url, { executionProviders: eps, graphOptimizationLevel: "all" });
-    state.engineMode = gpuOk ? "webgpu" : "wasm";
-    badge.textContent = gpuOk ? "WebGPU" : "WASM";
+
+    const modelBytes = new Uint8Array(await res.arrayBuffer());
+    if (token !== _modelLoadToken) return;
+
+    let session;
+    let engineMode;
+    try {
+      const eps = gpuOk ? ["webgpu", "wasm"] : ["wasm"];
+      session = await ort.InferenceSession.create(modelBytes, {
+        executionProviders: eps,
+        graphOptimizationLevel: "all",
+      });
+      engineMode = gpuOk ? "webgpu" : "wasm";
+    } catch {
+      if (token !== _modelLoadToken) return;
+      session = await ort.InferenceSession.create(modelBytes, {
+        executionProviders: ["wasm"],
+      });
+      engineMode = "wasm";
+    }
+
+    if (token !== _modelLoadToken) {
+      await releaseSession(session);
+      return;
+    }
+
+    state.session = session;
+    state.engineMode = engineMode;
+    badge.textContent = engineMode === "webgpu" ? "WebGPU" : "WASM";
     badge.className = "pill-badge ok";
   } catch {
-    try {
-      state.session = await ort.InferenceSession.create(url, { executionProviders: ["wasm"] });
-      state.engineMode = "wasm";
-      badge.textContent = "WASM";
-      badge.className = "pill-badge ok";
-    } catch {
-      state.session = null;
-      state.engineMode = "preview";
-      badge.textContent = "Instant Preview";
-      badge.className = "pill-badge warn";
+    if (token !== _modelLoadToken) return;
+    state.session = null;
+    state.engineMode = "preview";
+    badge.textContent = "Instant Preview";
+    badge.className = "pill-badge warn";
+  } finally {
+    if (_modelAbortController === controller) {
+      _modelAbortController = null;
     }
   }
 }
@@ -365,6 +461,7 @@ async function loadNepCanvas(modelId) {
 // ---- On-device NepMatte v5 S1 Cutout ----
 async function runNepMatteCutout(img) {
   $("matteStatus").textContent = "Running NepMatte v5 S1 locally…";
+  const ort = await loadOrt();
   if (!state.matteSession) {
     const gpuOk = await probeWebGPU();
     const url = gpuOk ? "models/nepmatte_v5_s1_640x384.fp16.onnx" : "models/nepmatte_v5_s1_640x384.fp32.onnx";
@@ -500,8 +597,16 @@ async function generateDesign() {
     ...state.subjectBbox,
   ]);
 
+  const ort = await loadOrt();
+  const activeSession = state.session;
+  if (!activeSession) {
+    state.rawPred = buildFallbackPred();
+    applyRectifierAndRender("instant");
+    return;
+  }
+
   const t0 = performance.now();
-  const out = await state.session.run({
+  const out = await activeSession.run({
     subject_rgba: new ort.Tensor("float32", state.subjectTensor, [1, 4, 128, 128]),
     context_ids: new ort.Tensor("int64", ctx, [1, 8]),
     text_stats: new ort.Tensor("float32", txtStats, [1, 12]),
@@ -758,6 +863,7 @@ function renderCanvas(forExport = false) {
 
   // 9. Typography
   const useSerif = gs[7] > 0.55 || mood === "anthropic_editorial";
+  if (!forExport && useSerif) ensureSerifFonts();
   const headFont = useSerif
     ? '"Noto Serif Devanagari", "Instrument Serif", "Playfair Display", Georgia, serif'
     : '"Noto Sans Devanagari", "Inter", sans-serif';
@@ -1070,8 +1176,9 @@ async function init() {
   $("chkRectify").addEventListener("change", () => applyRectifierAndRender());
 
   $("modelSel").addEventListener("change", async () => {
-    await loadNepCanvas($("modelSel").value);
-    generateDesign();
+    const targetModel = $("modelSel").value;
+    await loadNepCanvas(targetModel);
+    if (state.modelId === targetModel) generateDesign();
   });
 
   // Shuffle, guides, reset, export
@@ -1130,6 +1237,10 @@ async function init() {
 
   setupCanvasDrag();
   applyOccasionCopy();
+  if (typeof document !== "undefined" && document.fonts) {
+    document.fonts.ready?.then(() => { if (state.design) renderCanvas(); });
+    document.fonts.addEventListener?.("loadingdone", () => { if (state.design) renderCanvas(); });
+  }
   // Render instant preview immediately, then load neural ONNX model cleanly
   state.rawPred = buildFallbackPred();
   applyRectifierAndRender("instant");
