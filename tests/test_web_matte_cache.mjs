@@ -378,6 +378,9 @@ export const __test = {
     H = 64; W = 48;
     session = await ort.InferenceSession.create();
   },
+  boxBlur,
+  applyGuidedSnap,
+  computeForeground,
   render,
   run,
 };
@@ -591,6 +594,95 @@ test("UI controls skip boxBlur/applyGuidedSnap, coalesce #color input, and inval
   assert.equal(prevLast.snappedAlpha, null);
   assert.equal(prevLast.alpha, null);
   assert.equal(prevLast.fg, null);
+  assert.equal(prevLast.blurScratch, null);
   assert.equal(prevLast.compositeCanvas, null);
   assert.equal(prevLast.displayCanvas, null);
+});
+
+test("boxBlur, applyGuidedSnap, and computeForeground match reference across normal and small-dimension edge cases", async () => {
+  const { mod } = await loadInstrumentedMain();
+  const cases = [
+    { w: 1, h: 1, r: 5 },
+    { w: 3, h: 4, r: 5 },
+    { w: 4, h: 20, r: 6 },
+    { w: 20, h: 4, r: 6 },
+    { w: 10, h: 10, r: 5 },
+    { w: 11, h: 11, r: 5 },
+    { w: 12, h: 12, r: 5 },
+    { w: 16, h: 16, r: 0 },
+    { w: 64, h: 48, r: 8 },
+  ];
+
+  // 1. Direct boxBlur(src, w, h, ch, r) 5-arg fallback for 1-ch, 3-ch, and generic ch=2
+  for (const { w, h, r } of cases) {
+    for (const ch of [1, 3, 2]) {
+      const src = new Float32Array(w * h * ch);
+      for (let i = 0; i < src.length; i++) {
+        src[i] = ((i * 37 + w * 13 + h * 7) % 256) / 255;
+      }
+      const ref = refBoxBlur(src, w, h, ch, r);
+      const got = mod.__test.boxBlur(src, w, h, ch, r);
+      assert.equal(got.length, ref.length);
+      let maxDiff = 0;
+      for (let i = 0; i < ref.length; i++) {
+        maxDiff = Math.max(maxDiff, Math.abs(got[i] - ref[i]));
+      }
+      assert.ok(maxDiff <= 1e-5, `boxBlur(${w}x${h}, ch=${ch}, r=${r}) maxAbsDiff=${maxDiff} exceeds 1e-5`);
+    }
+  }
+
+  // 2. Full applyGuidedSnap and composite (computeForeground) across small and normal dimensions
+  for (const [w, h] of [[1, 1], [3, 4], [5, 18], [18, 5], [11, 11], [64, 48]]) {
+    const img = makeSyntheticImage(w, h, w + h);
+    const alpha = makeSyntheticAlpha(w, h);
+    const refSnap = refApplyGuidedSnap(img._data, w, h, alpha);
+    const gotSnap = mod.__test.applyGuidedSnap(img, alpha);
+    let maxSnapDiff = 0;
+    for (let i = 0; i < refSnap.length; i++) {
+      maxSnapDiff = Math.max(maxSnapDiff, Math.abs(gotSnap[i] - refSnap[i]));
+    }
+    assert.ok(maxSnapDiff <= 1e-5, `applyGuidedSnap(${w}x${h}) maxAbsDiff=${maxSnapDiff} exceeds 1e-5`);
+
+    const res = { img, alpha: gotSnap };
+    const gotCanvas = mod.composite(res, [28, 74, 190]);
+    const refRgba = refCompositeRgba(img._data, w, h, refSnap, [28, 74, 190]);
+    let maxByteDiff = 0;
+    for (let i = 0; i < refRgba.length; i++) {
+      maxByteDiff = Math.max(maxByteDiff, Math.abs(gotCanvas._data[i] - refRgba[i]));
+    }
+    assert.equal(maxByteDiff, 0, `composite(${w}x${h}) must match reference with 0 byte diff`);
+  }
+});
+
+test("blurScratch buffers are reused within a photo and released when loading a new photo", async () => {
+  const { mod, elements } = await loadInstrumentedMain();
+  const img1 = makeSyntheticImage(48, 36, 1);
+
+  await mod.matte(img1);
+  await mod.__test.render("alpha");
+  const firstLast = mod.__test.getLast();
+  const scratch1 = firstLast.blurScratch;
+  assert.ok(scratch1, "blurScratch should be allocated on initial render");
+  assert.equal(scratch1.w, 48);
+  assert.equal(scratch1.h, 36);
+  assert.ok(scratch1.tmp3 instanceof Float32Array);
+  assert.ok(scratch1.col3 instanceof Float64Array);
+
+  // Recomputing foreground via #edgesnap toggle reuses the same scratch object
+  const snapEl = elements.get("edgesnap");
+  snapEl.checked = false;
+  snapEl.dispatch("change", { type: "change" });
+  assert.equal(firstLast.blurScratch, scratch1, "blurScratch should be reused across foreground recomputes");
+
+  // Loading a new photo with different dimensions clears previous blurScratch and sizes new one cleanly
+  const img2 = makeSyntheticImage(60, 40, 2);
+  await mod.matte(img2);
+  assert.equal(firstLast.blurScratch, null, "previous photo blurScratch must be released in clearMatteCache");
+
+  await mod.__test.render("alpha");
+  const secondLast = mod.__test.getLast();
+  assert.ok(secondLast.blurScratch, "new photo should allocate its own blurScratch");
+  assert.notEqual(secondLast.blurScratch, scratch1);
+  assert.equal(secondLast.blurScratch.w, 60);
+  assert.equal(secondLast.blurScratch.h, 40);
 });
