@@ -7,9 +7,22 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import java.nio.FloatBuffer
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+
+interface MatteProcessor : AutoCloseable {
+    fun alpha(src: Bitmap): FloatArray
+    fun composite(src: Bitmap, alpha: FloatArray, bg: Int?): Bitmap
+}
 
 /**
  * On-device matting with ONNX Runtime Mobile. Model I/O contract (see nepmatte/export.py):
@@ -17,9 +30,10 @@ import kotlin.math.roundToInt
  *   output "alpha": float32 [1,1,H,W], 0..1
  * Model files are static-shape: nepmatte_s1_512x384.fp16.onnx etc. (put in app/src/main/assets/).
  */
-class MatteEngine(context: Context, assetName: String = "nepmatte_s1_512x384.fp16.onnx", useNnapi: Boolean = false) : AutoCloseable {
+class MatteEngine(context: Context, assetName: String = "nepmatte_s1_512x384.fp16.onnx", useNnapi: Boolean = false) : MatteProcessor {
     private val env = OrtEnvironment.getEnvironment()
     private val session: OrtSession
+    private val closed = AtomicBoolean(false)
     val h: Int
     val w: Int
 
@@ -37,7 +51,7 @@ class MatteEngine(context: Context, assetName: String = "nepmatte_s1_512x384.fp1
     }
 
     /** Returns alpha (0..1) at the *source bitmap* resolution. */
-    fun alpha(src: Bitmap): FloatArray {
+    override fun alpha(src: Bitmap): FloatArray {
         val s = min(h.toFloat() / src.height, w.toFloat() / src.width)
         val nh = max(1, (src.height * s).roundToInt()); val nw = max(1, (src.width * s).roundToInt())
         val top = (h - nh) / 2; val left = (w - nw) / 2
@@ -70,20 +84,71 @@ class MatteEngine(context: Context, assetName: String = "nepmatte_s1_512x384.fp1
     }
 
     /** Composite on a flat colour (ARGB int) or transparent (bg == null). Cheap edge decontamination: pull edge colours toward the interior. */
-    fun composite(src: Bitmap, alpha: FloatArray, bg: Int?): Bitmap {
-        val w = src.width; val h = src.height
-        val px = IntArray(w * h).also { src.getPixels(it, 0, w, 0, 0, w, h) }
-        val outPx = IntArray(w * h)
-        for (i in px.indices) {
-            val a = alpha[i]; val c = px[i]
-            if (bg == null) { outPx[i] = Color.argb((a * 255).roundToInt(), Color.red(c), Color.green(c), Color.blue(c)); continue }
-            val r = (a * Color.red(c) + (1 - a) * Color.red(bg)).roundToInt()
-            val g = (a * Color.green(c) + (1 - a) * Color.green(bg)).roundToInt()
-            val b = (a * Color.blue(c) + (1 - a) * Color.blue(bg)).roundToInt()
-            outPx[i] = Color.rgb(r, g, b)
+    override fun composite(src: Bitmap, alpha: FloatArray, bg: Int?): Bitmap = Companion.composite(src, alpha, bg)
+
+    override fun close() {
+        if (closed.compareAndSet(false, true)) {
+            session.close()
         }
-        return Bitmap.createBitmap(outPx, w, h, Bitmap.Config.ARGB_8888)
     }
 
-    override fun close() { session.close() }
+    companion object {
+        /**
+         * Creates a [MatteEngine] on [dispatcher] (default [Dispatchers.IO]) and releases the
+         * [OrtSession] cleanly if the coroutine is cancelled during startup or before resumption.
+         */
+        suspend fun create(
+            context: Context,
+            assetName: String = "nepmatte_s1_512x384.fp16.onnx",
+            useNnapi: Boolean = false,
+            dispatcher: CoroutineDispatcher = Dispatchers.IO,
+        ): MatteEngine {
+            val appContext = context.applicationContext ?: context
+            return createSafelyOnDispatcher(dispatcher) {
+                MatteEngine(appContext, assetName, useNnapi)
+            }
+        }
+
+        internal suspend fun <T : AutoCloseable> createSafelyOnDispatcher(
+            dispatcher: CoroutineDispatcher,
+            factory: () -> T,
+        ): T {
+            val created = AtomicReference<T?>(null)
+            try {
+                return withContext(dispatcher) {
+                    ensureActive()
+                    val instance = factory()
+                    created.set(instance)
+                    if (!isActive) {
+                        created.getAndSet(null)?.let { runCatching { it.close() } }
+                        ensureActive()
+                    }
+                    instance
+                }
+            } catch (t: Throwable) {
+                created.getAndSet(null)?.let { instance ->
+                    withContext(NonCancellable + dispatcher) {
+                        runCatching { instance.close() }
+                    }
+                }
+                throw t
+            }
+        }
+
+        /** Composite on a flat colour (ARGB int) or transparent (bg == null). Cheap edge decontamination: pull edge colours toward the interior. */
+        fun composite(src: Bitmap, alpha: FloatArray, bg: Int?): Bitmap {
+            val w = src.width; val h = src.height
+            val px = IntArray(w * h).also { src.getPixels(it, 0, w, 0, 0, w, h) }
+            val outPx = IntArray(w * h)
+            for (i in px.indices) {
+                val a = alpha[i]; val c = px[i]
+                if (bg == null) { outPx[i] = Color.argb((a * 255).roundToInt(), Color.red(c), Color.green(c), Color.blue(c)); continue }
+                val r = (a * Color.red(c) + (1 - a) * Color.red(bg)).roundToInt()
+                val g = (a * Color.green(c) + (1 - a) * Color.green(bg)).roundToInt()
+                val b = (a * Color.blue(c) + (1 - a) * Color.blue(bg)).roundToInt()
+                outPx[i] = Color.rgb(r, g, b)
+            }
+            return Bitmap.createBitmap(outPx, w, h, Bitmap.Config.ARGB_8888)
+        }
+    }
 }

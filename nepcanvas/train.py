@@ -14,6 +14,8 @@ from typing import Dict, List
 import torch
 from torch.utils.data import DataLoader
 
+from nepmatte.checkpoint import safe_load_checkpoint
+
 from .data import NepCanvasDataset
 from .losses import compute_design_loss, evaluate_batch_metrics
 from .model import build_model, count_parameters
@@ -51,7 +53,7 @@ def evaluate(model: torch.nn.Module, loader: DataLoader, device: torch.device) -
         for k, v in merged.items():
             sums[k] = sums.get(k, 0.0) + v * bs
         n += bs
-    return {k: v / max(1, n) for k, v in sums.items()}
+    return {k: float(v / max(1, n)) for k, v in sums.items()}
 
 
 def train(
@@ -101,9 +103,17 @@ def train(
 
     teacher = None
     if teacher_ckpt:
-        t_ck = torch.load(teacher_ckpt, map_location="cpu", weights_only=False)
+        t_ck = safe_load_checkpoint(
+            teacher_ckpt,
+            map_location="cpu",
+            required_keys=("preset",),
+            any_state_dict_keys=("ema", "model"),
+        )
+        if not isinstance(t_ck["preset"], str) or not t_ck["preset"]:
+            raise ValueError(f"Checkpoint {teacher_ckpt!r} key 'preset' must be a non-empty string")
         teacher = build_model(t_ck["preset"]).to(device).eval()
-        teacher.load_state_dict(t_ck.get("ema", t_ck["model"]))
+        sd = t_ck["ema"] if t_ck.get("ema") is not None else t_ck["model"]
+        teacher.load_state_dict(sd)
         for p in teacher.parameters():
             p.requires_grad_(False)
         print(f"[NepCanvas] loaded teacher={t_ck['preset']} ({count_parameters(teacher)/1e6:.2f}M) kd_weight={kd_weight}", flush=True)

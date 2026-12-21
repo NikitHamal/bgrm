@@ -1,6 +1,7 @@
 // NepCanvas Design Studio — 100% on-device Nepali poster & thumbnail engine
 // Clean WebGPU adapter probing, graceful offline/fallback preview, NepMatte v5 S1 cutout, interactive canvas + editable SVG/PNG export.
 import * as ort from "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.webgpu.min.mjs";
+import { MAX_WORK_SIDE, decodeBoundedImage } from "./image-guard.js";
 
 ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/";
 ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
@@ -408,12 +409,16 @@ async function runNepMatteCutout(img) {
   }
   ag.putImageData(aim, 0, 0);
 
+  const outScale = Math.min(1, MAX_WORK_SIDE / Math.max(img.width, img.height));
+  const outW = Math.max(1, Math.round(img.width * outScale));
+  const outH = Math.max(1, Math.round(img.height * outScale));
   const cut = document.createElement("canvas");
-  cut.width = img.width; cut.height = img.height;
+  cut.width = outW; cut.height = outH;
   const cg = cut.getContext("2d");
-  cg.drawImage(img, 0, 0);
+  cg.imageSmoothingQuality = "high";
+  cg.drawImage(img, 0, 0, outW, outH);
   cg.globalCompositeOperation = "destination-in";
-  cg.drawImage(ac, 0, 0, img.width, img.height);
+  cg.drawImage(ac, 0, 0, outW, outH);
   cg.globalCompositeOperation = "source-over";
 
   $("matteStatus").textContent = `Cutout ready in ${ms} ms (NepMatte v5 S1 · 100% local)`;
@@ -977,21 +982,32 @@ function setFormat(fmt) {
 
 async function handlePhotoFile(file) {
   if (!file) return;
-  const url = URL.createObjectURL(file);
-  const img = new Image();
-  img.onload = async () => {
-    state.subjectImg = img;
-    $("btnClearPhoto").style.display = "inline-flex";
-    $("subjModeSel").value = "portrait_cutout";
-    try {
-      state.subjectCutout = await runNepMatteCutout(img);
-    } catch {
-      state.subjectCutout = null;
-      $("matteStatus").textContent = "Using original photo (NepMatte unavailable).";
-    }
-    generateDesign();
-  };
-  img.src = url;
+  let img;
+  try {
+    img = await decodeBoundedImage(file, { maxWorkSide: MAX_WORK_SIDE });
+  } catch (err) {
+    toast(err?.message || "Could not load photo.");
+    return;
+  }
+  const s = Math.min(1, MAX_WORK_SIDE / Math.max(img.width, img.height));
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(img.width * s));
+  c.height = Math.max(1, Math.round(img.height * s));
+  const g = c.getContext("2d");
+  g.imageSmoothingQuality = "high";
+  g.drawImage(img, 0, 0, c.width, c.height);
+  if (typeof img.close === "function") img.close();
+
+  state.subjectImg = c;
+  $("btnClearPhoto").style.display = "inline-flex";
+  $("subjModeSel").value = "portrait_cutout";
+  try {
+    state.subjectCutout = await runNepMatteCutout(c);
+  } catch {
+    state.subjectCutout = null;
+    $("matteStatus").textContent = "Using original photo (NepMatte unavailable).";
+  }
+  generateDesign();
 }
 
 async function init() {

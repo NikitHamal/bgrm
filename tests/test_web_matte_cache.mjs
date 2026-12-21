@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -330,6 +330,10 @@ async function loadInstrumentedMain() {
         return { alpha: { data: a } };
       } }) },
     };`
+  );
+  src = src.replace(
+    /from "\.\/image-guard\.js";/,
+    `from ${JSON.stringify(pathToFileURL(path.join(ROOT, "image-guard.js")).href)};`
   );
 
   src = src.replace(
