@@ -140,6 +140,7 @@ function clearMatteCache(res) {
   res.fg = null;
   res.fgImg = null;
   res.fgAlpha = null;
+  res.blurScratch = null;
   res.compositeCanvas = null;
   res.displayCanvas = null;
   res.origPreviewCanvas = null;
@@ -208,6 +209,7 @@ export async function matte(img) {
     fgImg: null,
     fgAlpha: null,
     fgVersion: -1,
+    blurScratch: null,
     compositeCanvas: null,
     displayCanvas: null,
     origPreviewCanvas: null,
@@ -216,6 +218,30 @@ export async function matte(img) {
     model_ms: tModel,
   };
   return last;
+}
+
+function ensureBlurScratch(res, w, h) {
+  let s = res?.blurScratch;
+  if (s && s.w === w && s.h === h) return s;
+  const n = w * h;
+  const tmp3 = new Float32Array(3 * n);
+  const buf3a = new Float32Array(3 * n);
+  const buf3b = new Float32Array(3 * n);
+  const buf1 = new Float32Array(n);
+  const col3 = new Float64Array(3 * w);
+  s = {
+    w,
+    h,
+    tmp3,
+    tmp1: tmp3.subarray(0, n),
+    buf3a,
+    buf3b,
+    buf1,
+    col3,
+    col1: col3.subarray(0, w),
+  };
+  if (res) res.blurScratch = s;
+  return s;
 }
 
 // Fast O(N) RGB-Guided Filter applied smoothly to boundary bands to snap low-res matte to full-res RGB edges
@@ -229,23 +255,32 @@ function applyGuidedSnap(img, srcAlpha, cachedLuma = null) {
     I = new Float32Array(n);
     for (let i = 0; i < n; i++) I[i] = (0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2]) / 255;
   }
+  const scratch = arguments[3] || ensureBlurScratch(null, w, h);
   const r = Math.max(3, Math.min(8, Math.round(Math.min(w, h) / 180)));
   const eps = 1e-4;
-  const meanI = boxBlur(I, w, h, 1, r);
-  const meanP = boxBlur(srcAlpha, w, h, 1, r);
-  const II = new Float32Array(n), IP = new Float32Array(n);
-  for (let i = 0; i < n; i++) { II[i] = I[i] * I[i]; IP[i] = I[i] * srcAlpha[i]; }
-  const corrI = boxBlur(II, w, h, 1, r);
-  const corrIP = boxBlur(IP, w, h, 1, r);
-  const a = new Float32Array(n), b = new Float32Array(n);
+  const meanI = scratch.buf1;
+  const meanP = scratch.buf3a.subarray(0, n);
+  const II = scratch.buf3a.subarray(n, 2 * n);
+  const IP = scratch.buf3a.subarray(2 * n, 3 * n);
+  boxBlur(I, w, h, 1, r, meanI, scratch);
+  boxBlur(srcAlpha, w, h, 1, r, meanP, scratch);
   for (let i = 0; i < n; i++) {
-    const varI = Math.max(0, corrI[i] - meanI[i] * meanI[i]);
-    const covIP = corrIP[i] - meanI[i] * meanP[i];
-    a[i] = covIP / (varI + eps);
-    b[i] = meanP[i] - a[i] * meanI[i];
+    const Iv = I[i];
+    II[i] = Iv * Iv;
+    IP[i] = Iv * srcAlpha[i];
   }
-  const meanA = boxBlur(a, w, h, 1, r);
-  const meanB = boxBlur(b, w, h, 1, r);
+  const corrI = boxBlur(II, w, h, 1, r, II, scratch);
+  const corrIP = boxBlur(IP, w, h, 1, r, IP, scratch);
+  for (let i = 0; i < n; i++) {
+    const mI = meanI[i], mP = meanP[i];
+    const varI = Math.max(0, corrI[i] - mI * mI);
+    const covIP = corrIP[i] - mI * mP;
+    const ai = covIP / (varI + eps);
+    II[i] = ai;
+    IP[i] = mP - ai * mI;
+  }
+  const meanA = boxBlur(II, w, h, 1, r, meanI, scratch);
+  const meanB = boxBlur(IP, w, h, 1, r, meanP, scratch);
   const out = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     const p = srcAlpha[i];
@@ -263,7 +298,8 @@ function rebuildAlpha() {
   if (snap) {
     if (!last.snappedAlpha) {
       const { luma } = ensureSourceBuffers(last);
-      last.snappedAlpha = applyGuidedSnap(last.img, last.rawAlpha, luma);
+      const scratch = ensureBlurScratch(last, last.img.width, last.img.height);
+      last.snappedAlpha = applyGuidedSnap(last.img, last.rawAlpha, luma, scratch);
     }
     srcBase = last.snappedAlpha;
   }
@@ -281,40 +317,251 @@ function rebuildAlpha() {
   if ($("resetmask")) $("resetmask").disabled = !hasEdits;
 }
 
-function boxBlur(src, w, h, ch, r) {
-  const tmp = new Float32Array(src.length), out = new Float32Array(src.length), k = 2 * r + 1;
-  for (let y = 0; y < h; y++) for (let c = 0; c < ch; c++) {
-    let s = 0; const row = y * w;
-    for (let i = -r; i <= r; i++) s += src[(row + Math.min(w - 1, Math.max(0, i))) * ch + c];
-    for (let x = 0; x < w; x++) {
-      tmp[(row + x) * ch + c] = s / k;
-      s += src[(row + Math.min(w - 1, x + r + 1)) * ch + c] - src[(row + Math.max(0, x - r)) * ch + c];
+function boxBlur1(src, out, tmp, colSum, w, h, r) {
+  const k = 2 * r + 1;
+  const lastX = w - 1;
+  if (w >= k) {
+    const endO = w - 1 - r;
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      const first = src[row];
+      const lastVal = src[row + lastX];
+      let s = first * (r + 1);
+      for (let i = 1; i <= r; i++) s += src[row + i];
+      let o = row;
+      let addO = row + r + 1;
+      const leftEnd = row + r;
+      for (; o < leftEnd; o++, addO++) {
+        tmp[o] = s / k;
+        s += src[addO] - first;
+      }
+      let subO = row;
+      const midEnd = row + endO;
+      for (; o < midEnd; o++, addO++, subO++) {
+        tmp[o] = s / k;
+        s += src[addO] - src[subO];
+      }
+      const rowEnd = row + w;
+      for (; o < rowEnd; o++, subO++) {
+        tmp[o] = s / k;
+        s += lastVal - src[subO];
+      }
+    }
+  } else {
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      let s = 0;
+      for (let i = -r; i <= r; i++) s += src[row + Math.min(lastX, Math.max(0, i))];
+      for (let x = 0; x < w; x++) {
+        tmp[row + x] = s / k;
+        s += src[row + Math.min(lastX, x + r + 1)] - src[row + Math.max(0, x - r)];
+      }
     }
   }
-  for (let x = 0; x < w; x++) for (let c = 0; c < ch; c++) {
-    let s = 0;
-    for (let i = -r; i <= r; i++) s += tmp[(Math.min(h - 1, Math.max(0, i)) * w + x) * ch + c];
-    for (let y = 0; y < h; y++) {
-      out[(y * w + x) * ch + c] = s / k;
-      s += tmp[(Math.min(h - 1, y + r + 1) * w + x) * ch + c] - tmp[(Math.max(0, y - r) * w + x) * ch + c];
+  const lastY = h - 1;
+  const r1 = r + 1;
+  for (let x = 0; x < w; x++) colSum[x] = tmp[x] * r1;
+  for (let i = 1; i <= r; i++) {
+    const rowOff = Math.min(lastY, i) * w;
+    for (let x = 0; x < w; x++) colSum[x] += tmp[rowOff + x];
+  }
+  for (let y = 0; y < h; y++) {
+    const outOff = y * w;
+    const addOff = Math.min(lastY, y + r + 1) * w;
+    const subOff = Math.max(0, y - r) * w;
+    for (let x = 0; x < w; x++) {
+      const s = colSum[x];
+      out[outOff + x] = s / k;
+      colSum[x] = s + tmp[addOff + x] - tmp[subOff + x];
     }
+  }
+}
+
+function boxBlur3(src, out, tmp, colSum, w, h, r) {
+  const k = 2 * r + 1;
+  const stride = w * 3;
+  const lastX = w - 1;
+  if (w >= k) {
+    const endX = w - 1 - r;
+    const rStep = (r + 1) * 3;
+    const lastOffset = lastX * 3;
+    for (let y = 0; y < h; y++) {
+      const row = y * stride;
+      const l0 = src[row], l1 = src[row + 1], l2 = src[row + 2];
+      const r0 = src[row + lastOffset], r1 = src[row + lastOffset + 1], r2 = src[row + lastOffset + 2];
+      let s0 = l0 * (r + 1), s1 = l1 * (r + 1), s2 = l2 * (r + 1);
+      for (let i = 1; i <= r; i++) {
+        const io = row + i * 3;
+        s0 += src[io];
+        s1 += src[io + 1];
+        s2 += src[io + 2];
+      }
+      let o = row;
+      let addO = row + rStep;
+      let x = 0;
+      for (; x < r; x++, o += 3, addO += 3) {
+        tmp[o] = s0 / k;
+        tmp[o + 1] = s1 / k;
+        tmp[o + 2] = s2 / k;
+        s0 += src[addO] - l0;
+        s1 += src[addO + 1] - l1;
+        s2 += src[addO + 2] - l2;
+      }
+      let subO = row;
+      for (; x < endX; x++, o += 3, addO += 3, subO += 3) {
+        tmp[o] = s0 / k;
+        tmp[o + 1] = s1 / k;
+        tmp[o + 2] = s2 / k;
+        s0 += src[addO] - src[subO];
+        s1 += src[addO + 1] - src[subO + 1];
+        s2 += src[addO + 2] - src[subO + 2];
+      }
+      for (; x < w; x++, o += 3, subO += 3) {
+        tmp[o] = s0 / k;
+        tmp[o + 1] = s1 / k;
+        tmp[o + 2] = s2 / k;
+        s0 += r0 - src[subO];
+        s1 += r1 - src[subO + 1];
+        s2 += r2 - src[subO + 2];
+      }
+    }
+  } else {
+    for (let y = 0; y < h; y++) {
+      const row = y * stride;
+      let s0 = 0, s1 = 0, s2 = 0;
+      for (let i = -r; i <= r; i++) {
+        const io = row + Math.min(lastX, Math.max(0, i)) * 3;
+        s0 += src[io];
+        s1 += src[io + 1];
+        s2 += src[io + 2];
+      }
+      for (let x = 0, o = row; x < w; x++, o += 3) {
+        tmp[o] = s0 / k;
+        tmp[o + 1] = s1 / k;
+        tmp[o + 2] = s2 / k;
+        const addO = row + Math.min(lastX, x + r + 1) * 3;
+        const subO = row + Math.max(0, x - r) * 3;
+        s0 += src[addO] - src[subO];
+        s1 += src[addO + 1] - src[subO + 1];
+        s2 += src[addO + 2] - src[subO + 2];
+      }
+    }
+  }
+  const lastY = h - 1;
+  const r1 = r + 1;
+  for (let x = 0; x < stride; x++) colSum[x] = tmp[x] * r1;
+  for (let i = 1; i <= r; i++) {
+    const rowOff = Math.min(lastY, i) * stride;
+    for (let x = 0; x < stride; x++) colSum[x] += tmp[rowOff + x];
+  }
+  for (let y = 0; y < h; y++) {
+    const outOff = y * stride;
+    const addOff = Math.min(lastY, y + r + 1) * stride;
+    const subOff = Math.max(0, y - r) * stride;
+    for (let x = 0; x < stride; x++) {
+      const s = colSum[x];
+      out[outOff + x] = s / k;
+      colSum[x] = s + tmp[addOff + x] - tmp[subOff + x];
+    }
+  }
+}
+
+function boxBlurGeneric(src, out, tmp, colSum, w, h, ch, r) {
+  const k = 2 * r + 1;
+  const stride = w * ch;
+  const lastX = w - 1;
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    for (let c = 0; c < ch; c++) {
+      let s = 0;
+      for (let i = -r; i <= r; i++) s += src[(row + Math.min(lastX, Math.max(0, i))) * ch + c];
+      for (let x = 0; x < w; x++) {
+        tmp[(row + x) * ch + c] = s / k;
+        s += src[(row + Math.min(lastX, x + r + 1)) * ch + c] - src[(row + Math.max(0, x - r)) * ch + c];
+      }
+    }
+  }
+  const lastY = h - 1;
+  const r1 = r + 1;
+  for (let x = 0; x < stride; x++) colSum[x] = tmp[x] * r1;
+  for (let i = 1; i <= r; i++) {
+    const rowOff = Math.min(lastY, i) * stride;
+    for (let x = 0; x < stride; x++) colSum[x] += tmp[rowOff + x];
+  }
+  for (let y = 0; y < h; y++) {
+    const outOff = y * stride;
+    const addOff = Math.min(lastY, y + r + 1) * stride;
+    const subOff = Math.max(0, y - r) * stride;
+    for (let x = 0; x < stride; x++) {
+      const s = colSum[x];
+      out[outOff + x] = s / k;
+      colSum[x] = s + tmp[addOff + x] - tmp[subOff + x];
+    }
+  }
+}
+
+function boxBlur(src, w, h, ch, r) {
+  const out = arguments[5] || new Float32Array(src.length);
+  if (w <= 0 || h <= 0) return out;
+  const scratch = arguments[6];
+  if (ch === 1) {
+    const tmp = scratch ? scratch.tmp1 : new Float32Array(w * h);
+    const colSum = scratch ? scratch.col1 : new Float64Array(w);
+    boxBlur1(src, out, tmp, colSum, w, h, r);
+  } else if (ch === 3) {
+    const tmp = scratch ? scratch.tmp3 : new Float32Array(3 * w * h);
+    const colSum = scratch ? scratch.col3 : new Float64Array(3 * w);
+    boxBlur3(src, out, tmp, colSum, w, h, r);
+  } else {
+    const tmp = new Float32Array(src.length);
+    const colSum = new Float64Array(w * ch);
+    boxBlurGeneric(src, out, tmp, colSum, w, h, ch, r);
   }
   return out;
 }
 
 function computeForeground(I, alpha, w, h) {
   const n = w * h;
+  const scratch = arguments[4] || ensureBlurScratch(null, w, h);
+  const ba = scratch.buf1;
+  const Fa = scratch.buf3a;
+  const Ba = scratch.buf3b;
+  const radii = [Math.max(5, Math.round(Math.min(w, h) / 12)), 5];
   let F = I, B = I;
-  for (const r of [Math.max(5, Math.round(Math.min(w, h) / 12)), 5]) { // Blur-Fusion (2 passes)
-    const Fa = new Float32Array(3 * n), Ba = new Float32Array(3 * n);
-    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { Fa[3 * i + k] = F[3 * i + k] * alpha[i]; Ba[3 * i + k] = B[3 * i + k] * (1 - alpha[i]); }
-    const ba = boxBlur(alpha, w, h, 1, r), bF = boxBlur(Fa, w, h, 3, r), bB = boxBlur(Ba, w, h, 3, r);
-    const Fn = new Float32Array(3 * n), Bn = new Float32Array(3 * n);
-    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) {
-      const f = bF[3 * i + k] / (ba[i] + 1e-5), b = bB[3 * i + k] / (1 - ba[i] + 1e-5);
-      Fn[3 * i + k] = Math.min(1, Math.max(0, f + alpha[i] * (I[3 * i + k] - alpha[i] * f - (1 - alpha[i]) * b))); Bn[3 * i + k] = b;
+  for (let pass = 0; pass < 2; pass++) { // Blur-Fusion (2 passes)
+    const r = radii[pass];
+    for (let i = 0, o = 0; i < n; i++, o += 3) {
+      const a = alpha[i], ia = 1 - a;
+      Fa[o] = F[o] * a;
+      Fa[o + 1] = F[o + 1] * a;
+      Fa[o + 2] = F[o + 2] * a;
+      Ba[o] = B[o] * ia;
+      Ba[o + 1] = B[o + 1] * ia;
+      Ba[o + 2] = B[o + 2] * ia;
     }
-    F = Fn; B = Bn;
+    boxBlur(alpha, w, h, 1, r, ba, scratch);
+    boxBlur(Fa, w, h, 3, r, Fa, scratch);
+    boxBlur(Ba, w, h, 3, r, Ba, scratch);
+    const isLast = pass === 1;
+    const Fn = isLast ? new Float32Array(3 * n) : Fa;
+    for (let i = 0, o = 0; i < n; i++, o += 3) {
+      const a = alpha[i], ia = 1 - a;
+      const denomF = ba[i] + 1e-5;
+      const denomB = 1 - ba[i] + 1e-5;
+      const f0 = Fa[o] / denomF, b0 = Ba[o] / denomB;
+      const f1 = Fa[o + 1] / denomF, b1 = Ba[o + 1] / denomB;
+      const f2 = Fa[o + 2] / denomF, b2 = Ba[o + 2] / denomB;
+      Fn[o] = Math.min(1, Math.max(0, f0 + a * (I[o] - a * f0 - ia * b0)));
+      Fn[o + 1] = Math.min(1, Math.max(0, f1 + a * (I[o + 1] - a * f1 - ia * b1)));
+      Fn[o + 2] = Math.min(1, Math.max(0, f2 + a * (I[o + 2] - a * f2 - ia * b2)));
+      if (!isLast) {
+        Ba[o] = b0;
+        Ba[o + 1] = b1;
+        Ba[o + 2] = b2;
+      }
+    }
+    F = Fn;
+    B = Ba;
   }
   return F;
 }
@@ -325,7 +572,8 @@ export function composite(res, color /* [r,g,b] or null */) {
   let F = res.fg;
   if (!F || res.fgImg !== img || res.fgAlpha !== alpha || res.fgVersion !== alphaVer) {
     const I = ensureSourceBuffers(res).rgb;
-    F = computeForeground(I, alpha, w, h);
+    const scratch = ensureBlurScratch(res, w, h);
+    F = computeForeground(I, alpha, w, h, scratch);
     res.fg = F;
     res.fgImg = img;
     res.fgAlpha = alpha;
