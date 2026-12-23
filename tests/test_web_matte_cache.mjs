@@ -313,10 +313,10 @@ async function loadInstrumentedMain() {
   const srcPath = path.join(ROOT, "main.js");
   let src = fs.readFileSync(srcPath, "utf8");
 
-  // Replace CDN ort import with an in-memory mock and add non-invasive counters for test assertions
+  // Replace CDN ort dynamic import with an in-memory mock and add non-invasive counters for test assertions
   src = src.replace(
-    /^import \* as ort from "https:\/\/[^"]+";/m,
-    `const ort = {
+    "import(ORT_CDN_URL)",
+    `Promise.resolve({
       env: { wasm: {} },
       Tensor: class { constructor(type, data, dims) { this.type = type; this.data = data; this.dims = dims; } },
       InferenceSession: { create: async () => ({ run: async ({ image }) => {
@@ -329,7 +329,7 @@ async function loadInstrumentedMain() {
         }
         return { alpha: { data: a } };
       } }) },
-    };`
+    })`
   );
   src = src.replace(
     /from "\.\/image-guard\.js";/,
@@ -376,6 +376,7 @@ export const __test = {
   setMockSession: async () => {
     cur = "v5_s1";
     H = 64; W = 48;
+    const ort = await loadOrt();
     session = await ort.InferenceSession.create();
   },
   boxBlur,
