@@ -1,10 +1,29 @@
 // NepMatte v2 web demo - fully on-device (ONNX Runtime Web: WebGPU if available, else WASM/SIMD/threads).
 // Mirrors nepmatte/infer.py: letterbox -> model -> crop -> upsample -> Blur-Fusion foreground -> flat colour -> optional ID crop.
-import * as ort from "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.webgpu.min.mjs";
 import { MAX_WORK_SIDE, decodeBoundedImage } from "./image-guard.js";
 
-ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/";
-ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
+const ORT_CDN_URL = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.webgpu.min.mjs";
+const ORT_WASM_PATHS = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/";
+
+let _ortPromise = null;
+function loadOrt() {
+  if (!_ortPromise) {
+    _ortPromise = import(ORT_CDN_URL)
+      .then((ort) => {
+        ort.env.wasm.wasmPaths = ORT_WASM_PATHS;
+        ort.env.wasm.numThreads =
+          typeof self !== "undefined" && self.crossOriginIsolated
+            ? Math.min(4, navigator.hardwareConcurrency || 2)
+            : 1;
+        return ort;
+      })
+      .catch((err) => {
+        _ortPromise = null;
+        throw err;
+      });
+  }
+  return _ortPromise;
+}
 
 const $ = (id) => document.getElementById(id);
 const MAX_SIDE = MAX_WORK_SIDE; // process at most this many px on the long side (keeps Blur-Fusion fast on phones)
@@ -18,7 +37,29 @@ const FAMILY = [
 ];
 let manifest = { models: [] };
 let fam = "S", cur = null, session = null, H = 512, W = 384, last = null, usingEP = "wasm";
-const hasWebGPU = !!navigator.gpu;
+let hasWebGPU = false;
+let _gpuProbed = false;
+let _gpuProbePromise = null;
+function probeWebGPU() {
+  if (_gpuProbed) return Promise.resolve(hasWebGPU);
+  if (!_gpuProbePromise) {
+    _gpuProbePromise = (async () => {
+      try {
+        if (typeof navigator !== "undefined" && navigator.gpu && typeof navigator.gpu.requestAdapter === "function") {
+          const adapter = await navigator.gpu.requestAdapter();
+          hasWebGPU = Boolean(adapter);
+        } else {
+          hasWebGPU = false;
+        }
+      } catch {
+        hasWebGPU = false;
+      }
+      _gpuProbed = true;
+      return hasWebGPU;
+    })();
+  }
+  return _gpuProbePromise;
+}
 
 function toast(t, ms = 3200) { const s = $("snack"); s.textContent = t; s.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => s.classList.remove("show"), ms); }
 function status(t) { $("status").textContent = t; }
@@ -87,25 +128,112 @@ function renderTable() {
   }
 }
 
-async function selectModel(id) {
-  const m = entry(id), file = fileFor(m); if (!file) return;
-  cur = id; renderModels(); session = null;
-  const hw = FAMILY.find((x) => x.id === id).hw; H = m.hw ? m.hw[0] : hw[0]; W = m.hw ? m.hw[1] : hw[1];
-  $("mload").style.visibility = "visible"; status(`loading ${FAMILY.find((x) => x.id === id).name} (${file.kind}) …`);
-  const t0 = performance.now();
-  try {
-    session = await ort.InferenceSession.create(file.url, { executionProviders: file.ep, graphOptimizationLevel: "all" });
-    usingEP = file.ep[0];
-  } catch (e) {
-    console.warn(e);
-    if (file.ep[0] === "webgpu" && m.files.fp32) { // fall back to CPU/WASM with fp32 if WebGPU init failed
-      session = await ort.InferenceSession.create(resolveUrl(m.files.fp32), { executionProviders: ["wasm"] }); usingEP = "wasm";
-    } else { toast("Could not load model: " + (e.message || e)); $("mload").style.visibility = "hidden"; return; }
+let _modelLoadToken = 0;
+let _modelAbortController = null;
+
+async function releaseSession(sess) {
+  if (sess && typeof sess.release === "function") {
+    try {
+      await sess.release();
+    } catch {
+      // Ignore errors from already-disposed sessions
+    }
   }
-  $("mload").style.visibility = "hidden";
-  $("backend").textContent = "backend: " + usingEP; $("backend").className = "chip badge " + (usingEP === "webgpu" ? "ok" : "");
-  status(`${FAMILY.find((x) => x.id === id).name} ready (${usingEP}, ${((performance.now() - t0) / 1000).toFixed(1)} s to load)`);
-  if (pending) await run(pending);
+}
+
+async function fetchModelBytes(url, signal) {
+  const res = await fetch(url, signal ? { signal } : undefined);
+  if (!res.ok) throw new Error(`HTTP ${res.status} fetching ${url}`);
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+async function selectModel(id) {
+  const m = entry(id);
+  if (!m || !m.files || (!m.files.fp16 && !m.files.fp32)) return;
+
+  const token = ++_modelLoadToken;
+  if (_modelAbortController) {
+    _modelAbortController.abort();
+  }
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  _modelAbortController = controller;
+
+  const prevSession = session;
+  session = null;
+  if (prevSession) {
+    await releaseSession(prevSession);
+    if (token !== _modelLoadToken) return;
+  }
+
+  await probeWebGPU();
+  if (token !== _modelLoadToken) return;
+
+  const file = fileFor(m);
+  if (!file) return;
+
+  cur = id;
+  renderModels();
+  const famInfo = FAMILY.find((x) => x.id === id);
+  const hw = famInfo.hw;
+  H = m.hw ? m.hw[0] : hw[0];
+  W = m.hw ? m.hw[1] : hw[1];
+  $("mload").style.visibility = "visible";
+  status(`loading ${famInfo.name} (${file.kind}) …`);
+  const t0 = performance.now();
+
+  let newSession = null;
+  let newEP = "wasm";
+  try {
+    const signal = controller ? controller.signal : undefined;
+    const [ort, modelBytes] = await Promise.all([
+      loadOrt(),
+      fetchModelBytes(file.url, signal),
+    ]);
+    if (token !== _modelLoadToken) return;
+
+    try {
+      newSession = await ort.InferenceSession.create(modelBytes, {
+        executionProviders: file.ep,
+        graphOptimizationLevel: "all",
+      });
+      newEP = file.ep[0];
+    } catch (e) {
+      if (token !== _modelLoadToken) return;
+      console.warn(e);
+      if (file.ep[0] === "webgpu" && m.files.fp32) { // fall back to CPU/WASM with fp32 if WebGPU init failed
+        const fp32Bytes = await fetchModelBytes(resolveUrl(m.files.fp32), signal);
+        if (token !== _modelLoadToken) return;
+        newSession = await ort.InferenceSession.create(fp32Bytes, {
+          executionProviders: ["wasm"],
+        });
+        newEP = "wasm";
+      } else {
+        throw e;
+      }
+    }
+
+    if (token !== _modelLoadToken) {
+      await releaseSession(newSession);
+      return;
+    }
+
+    session = newSession;
+    usingEP = newEP;
+    $("mload").style.visibility = "hidden";
+    $("backend").textContent = "backend: " + usingEP;
+    $("backend").className = "chip badge " + (usingEP === "webgpu" ? "ok" : "");
+    status(`${famInfo.name} ready (${usingEP}, ${((performance.now() - t0) / 1000).toFixed(1)} s to load)`);
+    if (pending) await run(pending);
+  } catch (e) {
+    if (token !== _modelLoadToken || e?.name === "AbortError") return;
+    console.warn(e);
+    toast("Could not load model: " + (e?.message || e));
+    $("mload").style.visibility = "hidden";
+  } finally {
+    if (_modelAbortController === controller) {
+      _modelAbortController = null;
+    }
+  }
 }
 
 let pending = null;
@@ -120,6 +248,7 @@ function letterbox(img) {
 }
 
 async function infer(src) {
+  const ort = await loadOrt();
   const lb = letterbox(src), n = H * W, x = new Float32Array(3 * n);
   for (let i = 0; i < n; i++) { x[i] = lb.data[4 * i]; x[n + i] = lb.data[4 * i + 1]; x[2 * n + i] = lb.data[4 * i + 2]; }
   const out = await session.run({ image: new ort.Tensor("float32", x, [1, 3, H, W]) });
@@ -851,6 +980,7 @@ async function onFile(f) {
 
 async function benchmark() {
   if (!session) { toast("Pick a model first"); return; }
+  const ort = await loadOrt();
   const x = new ort.Tensor("float32", Float32Array.from({ length: 3 * H * W }, () => Math.random() * 255), [1, 3, H, W]);
   $("benchout").textContent = "benchmarking…";
   for (let i = 0; i < 2; i++) await session.run({ image: x });
@@ -896,5 +1026,16 @@ $("save").onclick = async () => {
   const blob = await resultCanvas.convertToBlob({ type: "image/png" });
   const a = document.createElement("a"); a.download = "nepmatte-cutout.png"; a.href = URL.createObjectURL(blob); a.click();
 };
-$("backend").textContent = "backend: " + (hasWebGPU ? "webgpu (available)" : "wasm");
-loadManifest().then(() => { const f = FAMILY.find((x) => entry(x.id) && fileFor(entry(x.id)) && x.fam === fam); if (f) selectModel(f.id); });
+$("backend").textContent = "backend: probing…";
+Promise.all([
+  loadOrt().catch(() => null),
+  probeWebGPU(),
+  loadManifest(),
+]).then(([, gpuOk]) => {
+  $("backend").textContent = "backend: " + (gpuOk ? "webgpu (available)" : "wasm");
+  renderModels();
+  if (!cur) {
+    const f = FAMILY.find((x) => entry(x.id) && fileFor(entry(x.id)) && x.fam === fam);
+    if (f) selectModel(f.id);
+  }
+});
